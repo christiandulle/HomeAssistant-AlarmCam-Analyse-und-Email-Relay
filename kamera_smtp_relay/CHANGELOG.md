@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.5
+
+- **Kopf im großen Bild neu gegliedert:** Zeile 1 „Foto x von y“ (mit Mail-Nummer), Zeile 2 der Kameraname groß in Grün, Zeile 3 das Datum klein und die Uhrzeit groß in Grün
+- **Knopf „Rahmen“ blendet auch die Erkennungs-Labels aus:** Neben den Rahmen verschwindet jetzt auch die Einblendung links oben im Bild (z. B. „Tier 87 %“). Die Einstellung bleibt beim Blättern erhalten
+- **Neuer Knopf „Download“** neben „Rahmen“: Beim Standbild lädt er das Foto (Original ohne Rahmen), beim abgespielten Video das Video. Der Dateiname enthält Kamera und Zeit. Direktes Teilen (z. B. an WhatsApp) geht nur über HTTPS, deshalb der Weg über den Download
+
 ## 1.3.4
 
 - **Bessere Bildauswahl bei Videos:** Die Klassen-Anzahl entscheidet weiter zuerst. Unter den Bildern, deren Sicherheit höchstens 10 Prozentpunkte unter dem besten liegt, haben jetzt Bilder Vorrang, bei denen kein erkanntes Objekt den Bildrand berührt (nicht abgeschnitten). Danach gewinnt das Bild, auf dem die Objekte der Bildmitte am nächsten sind (bei mehreren Objekten nach Sicherheit gewichtet). Erst bei fast gleicher Lage entscheidet die Schärfe, zuletzt das mittlere Bild. Ein deutlich sichereres Bild (mehr als 10 Punkte) gewinnt weiter
