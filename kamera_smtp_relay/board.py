@@ -297,6 +297,12 @@ a{color:#2563eb}
 .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .filters select,.filters button{padding:5px 8px;border-radius:6px;border:1px solid var(--line);
 background:var(--card);color:var(--fg)}
+.filters .frow{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:8px;align-items:center}
+.filters .frow .dp{flex:1 1 300px;min-width:0;margin:0}
+.filters select.big{flex:1 1 170px;min-width:0;font-size:16px;padding:10px 12px;border-radius:10px}
+.filters .frow2{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.filters .frow2 select{font-size:13px;padding:3px 6px}
+.filters .fg{white-space:nowrap}
 .bulk{margin:8px 0}
 button.danger{background:#fde8e8;color:#8a1c1c;border-color:#f3b4b4}
 img.pv{cursor:zoom-in}
@@ -386,7 +392,7 @@ def e(value):
 
 
 TIME_CHOICES = [
-    ("", "Alle Bilder"), ("heute", "Heute"), ("gestern", "Gestern"), ("woche", "Diese Woche"),
+    ("alle", "Alle Bilder"), ("24h", "Letzte 24 Stunden"), ("heute", "Heute"), ("gestern", "Gestern"), ("woche", "Diese Woche"),
     ("monat", "Dieser Monat"), ("quartal", "Dieses Quartal"), ("jahr", "Dieses Jahr"),
     ("7t", "Letzte 7 Tage"), ("30t", "Letzte 30 Tage"), ("365t", "Letzte 365 Tage"),
     ("12m", "Letzte 12 Monate"),
@@ -399,7 +405,6 @@ PICKER_HTML = (
     '<svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19 3h-1V1h-2v2H8V1H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 '
     '2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h5v5H7z"/></svg></button>'
     '<button type="button" class="dplabel" id="dplabel"></button>'
-    '<button type="button" class="dpnow" id="dpnow">Jetzt</button>'
     '<button type="button" class="dparr" id="dpprev" title="Zur&uuml;ck" aria-label="Zur&uuml;ck">&#8249;</button>'
     '<button type="button" class="dparr" id="dpnext" title="Weiter" aria-label="Weiter">&#8250;</button>'
     '</div>'
@@ -433,6 +438,7 @@ var S=pd(bar.dataset.von),E=pd(bar.dataset.bis);
 function fd(d,t){return d.getDate()+'. '+MON[d.getMonth()]+(d.getFullYear()!=today.getFullYear()?' '+d.getFullYear():'')+(t?' '+hm(d):'')}
 function label(){
  if(!S&&!E)return bar.dataset.all||'Alle Bilder';
+ if(hz.value=='24h')return 'Letzte 24 Stunden';
  var t=(S&&(S.getHours()||S.getMinutes()))||(E&&!(E.getHours()==23&&E.getMinutes()==59));
  if(S&&E){if(same(S,E))return t?fd(S)+' '+hm(S)+' \u2013 '+hm(E):fd(S);return fd(S,t)+' \u2013 '+fd(E,t)}
  return S?'ab '+fd(S,t):'bis '+fd(E,t)}
@@ -441,20 +447,20 @@ function go(z,von,bis){hz.value=z;hv.value=von||'';hb.value=bis||'';f.submit()}
 function monthRange(){if(!S||!E)return 0;var a=day(S),b=day(E);
  if(a.getDate()!=1||new Date(b.getFullYear(),b.getMonth()+1,0).getDate()!=b.getDate())return 0;
  return (b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth()+1}
-function shift(dir){if(!S||!E)return;var a=day(S),b=day(E),n=monthRange(),ns,ne;
+function iso2(d){return iso(d,hm(d))}
+function roll(){return !!(S&&E&&Math.abs((E-S+6e4)-864e5)<=120000&&!(S.getHours()==0&&S.getMinutes()==0&&E.getHours()==23&&E.getMinutes()==59))}
+function shift(dir){
+ if(hz.value=='24h'){if(dir<0&&S)go('x',iso2(new Date(S.getTime()-864e5)),iso2(new Date(S.getTime()-6e4)));return}
+ if(!S||!E)return;
+ if(roll()){var sp=E-S+6e4;go('x',iso2(new Date(S.getTime()+dir*sp)),iso2(new Date(E.getTime()+dir*sp)));return}
+ var a=day(S),b=day(E),n=monthRange(),ns,ne;
  if(n){ns=new Date(a.getFullYear(),a.getMonth()+dir*n,1);ne=new Date(ns.getFullYear(),ns.getMonth()+n,0)}
  else{var d=Math.round((b-a)/864e5)+1;ns=new Date(a.getFullYear(),a.getMonth(),a.getDate()+dir*d);
   ne=new Date(b.getFullYear(),b.getMonth(),b.getDate()+dir*d)}
  go('x',iso(ns,hm(S)),iso(ne,hm(E)))}
-function now(){var n=monthRange(),z='heute';
- if(S&&E){var a=day(S),b=day(E),d=Math.round((b-a)/864e5)+1;
-  if(n==1)z='monat';else if(n==3&&a.getMonth()%3==0)z='quartal';else if(n==12&&a.getMonth()==0)z='jahr';
-  else if(d==7&&((a.getDay()+6)%7)==0)z='woche'}
- go(z)}
 document.getElementById('dpprev').onclick=function(){shift(-1)};
 document.getElementById('dpnext').onclick=function(){shift(1)};
-document.getElementById('dpnow').onclick=now;
-if(!S||!E){document.getElementById('dpprev').disabled=true;document.getElementById('dpnext').disabled=true}
+if(hz.value=='24h'){document.getElementById('dpnext').disabled=true}else if(!S||!E){document.getElementById('dpprev').disabled=true;document.getElementById('dpnext').disabled=true}
 var vy,vm,ss,ee;
 function render(){
  document.getElementById('dpm').textContent=FULL[vm]+' '+vy;
@@ -491,6 +497,15 @@ document.getElementById('dpok').onclick=function(){
 })();
 """
 
+SORT_JS = r"""<script>(function(){var th=document.getElementById('sl'),tb=document.querySelector('tbody'),up=null;
+th.onclick=function(){up=up===null?true:!up;var rows=[].slice.call(tb.rows);
+rows.sort(function(a,b){var x=+a.getAttribute('data-last'),y=+b.getAttribute('data-last');return up?x-y:y-x});
+rows.forEach(function(r){tb.appendChild(r)});document.getElementById('sa').textContent=up?'\u25b2':'\u25bc';};})();</script>"""
+
+OPEN_JS = r"""<script>(function(){try{var m=/[?&]open=(\d+)/.exec(location.search);if(!m)return;
+var a=document.querySelector('a.zoom[data-id="'+m[1]+'"]');if(a)a.click();
+history.replaceState(null,'',location.href.replace(/([?&])open=\d+&?/,'$1').replace(/[?&]$/,''));}catch(e){}})();</script>"""
+
 PICKER_CSS = """
 .dp{display:flex;align-items:center;gap:6px;flex:1 1 100%;margin:0 0 4px}
 .dp button{margin:0;border:0;background:transparent;color:var(--fg);cursor:pointer;font:inherit}
@@ -498,7 +513,6 @@ PICKER_CSS = """
 .dp .dplabel{flex:1;min-width:0;text-align:left;padding:10px 14px;border-radius:10px;background:var(--card);
 font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:520px){.dp .dplabel{font-size:15px;padding:10px}.dp .dparr{padding:4px 6px}}
-.dp .dpnow{padding:8px 16px;border-radius:20px;background:rgba(37,99,235,.18);color:#3b82f6;font-weight:600}
 .dp .dparr{font-size:26px;line-height:1;padding:4px 12px}
 .dp button:disabled{opacity:.3;cursor:default}
 dialog#dpd{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--fg);padding:0;
@@ -850,6 +864,11 @@ class Board:
                     self.render_reviere(self._ingress(req) + "/", (query.get("m") or [""])[0]),
                     extra={"Cache-Control": "no-store"},
                 )
+            if path == "/uebersicht":
+                return self._send(
+                    req, 200, self.render_overview(self._ingress(req) + "/", query),
+                    extra={"Cache-Control": "no-store"},
+                )
             if path == "/cameras":
                 return self._send(
                     req, 200,
@@ -893,6 +912,14 @@ class Board:
             "von": (source.get("von") or [""])[0][:40],
             "bis": (source.get("bis") or [""])[0][:40],
         }
+
+    @staticmethod
+    def _zdefault(query):
+        """Zeitraum der Seiten Bilder, Liste und Uebersicht: ohne Angabe die letzten 24 Stunden."""
+        one = lambda k: (query.get(k) or [""])[0][:40]
+        if "z" in query or one("von") or one("bis"):
+            return one("z")
+        return "24h"
 
     def _range(self, ctx):
         """(Voreinstellung, Start, Ende, since, until) der gemeinsamen Zeitauswahl."""
@@ -1197,6 +1224,7 @@ class Board:
 
     def _page(self, req, query):
         ctx = self._ctx(query)
+        ctx["z"] = self._zdefault(query)
         base = self._ingress(req) + "/"
         before = (query.get("b") or [""])[0]
         na = (query.get("na") or [""])[0]
@@ -1355,14 +1383,14 @@ class Board:
             cam_opts += '<option value="%s"%s>%s</option>' % (
                 e(x["address"]), " selected" if x["address"] == camera else "", e(title))
         filter_bar = (
-            '<form class="filters" method="get" action="mails"><input type="hidden" name="f" value="%s">%s'
-            "Revier <select name=\"r\" onchange=\"this.form.c.value='';this.form.submit()\">%s</select>"
-            'Kamera <select name="c" onchange="this.form.submit()">%s</select>'
-            "<button>Filtern</button>%s</form>"
+            '<form class="filters" method="get" action="mails"><input type="hidden" name="f" value="%s"><div class="frow">%s'
+            "<select name=\"r\" class=\"big\" aria-label=\"Revier\" onchange=\"this.form.c.value='';this.form.submit()\">%s</select>"
+            '<select name="c" class="big" aria-label="Kamera" onchange="this.form.submit()">%s</select></div>'
+            '<div class="frow2">%s</div></form>'
             % (
                 e(flt), self._timebar(preset, start, end), revier_opts, cam_opts,
                 '<a href="%s">Filter zur&uuml;cksetzen</a>' % e(self._qs({"f": flt, "r": "", "c": ""}))
-                if revier or camera or preset else "",
+                if revier or camera or preset != "24h" else "",
             )
         )
         deletable = len(self.store.matching_ids(flt, addresses, since=since, until=until))
@@ -1436,10 +1464,10 @@ class Board:
         new = sum(1 for r in self.store.cameras() if not r["name"] and not r["revier"])
         on = lambda *keys: ' class="on"' if active in keys else ""
         nav = (
-            '<div class="tabs"><a href="./"%s>Bilder</a><a href="cameras"%s>Kameras%s</a>'
+            '<div class="tabs"><a href="./"%s>Bilder</a><a href="uebersicht"%s>&Uuml;bersicht</a><a href="cameras"%s>Kameras%s</a>'
             '<a href="reviere"%s>Reviere</a><a href="auswertung"%s>Verbindungen</a>'
             '<a href="models"%s>Modelle</a></div>'
-            % (on("gallery", "mails"), on("cameras"), " (%d neu)" % new if new else "", on("reviere"),
+            % (on("gallery", "mails"), on("overview"), on("cameras"), " (%d neu)" % new if new else "", on("reviere"),
                on("eval"), on("models"))
         )
         if active in ("gallery", "mails"):
@@ -1471,22 +1499,22 @@ class Board:
                 e(x["address"]), " selected" if x["address"] == ctx["c"] else "", e(title))
         det_select = ""
         if det is not None:
-            det_select = 'Erkennung <select name="e" onchange="this.form.submit()">%s</select>' % "".join(
+            det_select = '<span class="fg">Erkennung <select name="e" onchange="this.form.submit()">%s</select></span>' % "".join(
                 '<option value="%s"%s>%s</option>' % (k, " selected" if k == det else "", e(v))
                 for k, v in DET_OPTIONS)
         if status is not None:
-            det_select = 'Status <select name="st" onchange="this.form.submit()">%s</select> ' % "".join(
+            det_select = '<span class="fg">Status <select name="st" onchange="this.form.submit()">%s</select></span> ' % "".join(
                 '<option value="%s"%s>%s</option>' % (k, " selected" if k == status else "", e(v))
                 for k, v in (("", "Alle"),) + TABS[:1] + TABS[2:]) + det_select
         if fav is not None:
             det_select += (' <label class="favf"><input type="checkbox" name="s" value="1"%s '
-                           'onchange="if(this.checked){this.form.z.value=\'\';this.form.von.value=\'\';this.form.bis.value=\'\'}this.form.submit()">'
+                           'onchange="if(this.checked){this.form.z.value=\'alle\';this.form.von.value=\'\';this.form.bis.value=\'\'}this.form.submit()">'
                            '&#9733; Favoriten</label>' % (" checked" if fav else ""))
         return (
-            '<form class="filters" method="get" action="%s">%s%s'
-            "Revier <select name=\"r\" onchange=\"this.form.c.value='';this.form.submit()\">%s</select>"
-            'Kamera <select name="c" onchange="this.form.submit()">%s</select>%s'
-            "<button>Filtern</button>%s</form>"
+            '<form class="filters" method="get" action="%s">%s<div class="frow">%s'
+            "<select name=\"r\" class=\"big\" aria-label=\"Revier\" onchange=\"this.form.c.value='';this.form.submit()\">%s</select>"
+            '<select name="c" class="big" aria-label="Kamera" onchange="this.form.submit()">%s</select></div>'
+            '<div class="frow2">%s%s</div></form>'
             % (
                 action,
                 '<input type="hidden" name="f" value="%s">' % e(ctx["f"]) if with_status else "",
@@ -1496,9 +1524,10 @@ class Board:
 
     def _gallery_page(self, req, query):
         ctx = self._ctx(query)
+        ctx["z"] = self._zdefault(query)
         base = self._ingress(req) + "/"
         one = lambda k: (query.get(k) or [""])[0][:40]
-        zeit = one("z")   # ohne Angabe: alle Bilder
+        zeit = ctx["z"]   # ohne Angabe: die letzten 24 Stunden
         det = one("e") if one("e") in DET_FILTERS else ""
         fav = one("s") == "1"
         status = one("st") if one("st") in FILTERS and one("st") != "all" else ""
@@ -1514,6 +1543,8 @@ class Board:
                                    status=status, before=before, frag=one("frag") == "1")
         if one("frag") != "1":
             body = body.replace("</body>", '<i id="topid" data-t="%d" hidden></i></body>' % top, 1)
+            if one("open").isdigit():   # Sprung aus der Uebersicht: dieses Foto gleich gross zeigen
+                body = body.replace("</body>", OPEN_JS + "</body>", 1)
         self._send(req, 200, body, extra={"Cache-Control": "no-store"})
 
     @staticmethod
@@ -1541,6 +1572,8 @@ class Board:
         def last_minute(d):  # letzter Tag vor d, 23:59
             return d - timedelta(minutes=1)
 
+        if preset == "alle":
+            return "", None, None
         if preset == "heute":
             return preset, day, last_minute(day + timedelta(days=1))
         if preset == "gestern":
@@ -1571,13 +1604,13 @@ class Board:
         fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M") if d else ""
         presets = "".join(
             '<button type="button" data-z="%s"%s>%s</button>'
-            % (v, ' class="on"' if v == preset else "", t)
+            % (v, ' class="on"' if v == (preset or "alle") else "", t)
             for v, t in TIME_CHOICES
         )
         return (
             PICKER_HTML.replace("@PRESETS@", presets.replace(">Alle Bilder<", ">%s<" % e(all_label)))
             .replace("@ALL@", e(all_label))
-            .replace("@Z@", e(preset)).replace("@VON@", fmt(start)).replace("@BIS@", fmt(end))
+            .replace("@Z@", e(preset or "alle")).replace("@VON@", fmt(start)).replace("@BIS@", fmt(end))
             + "<script>" + PICKER_JS + "</script>"
         )
 
@@ -1725,7 +1758,7 @@ class Board:
         if frag:   # Nachladen: nur die Karten plus Marke, ob es noch mehr gibt
             return "".join(cards) + ('<i id="fragmore" data-b="%d"></i>' % last_id if more else "")
         extra = ""
-        if revier or camera or det or fav or status or preset != "":
+        if revier or camera or det or fav or status or preset != "24h":
             extra = '<a href="./">Filter zur&uuml;cksetzen</a>'
         count = "%d%s Foto%s" % (len(cards), "+" if more else "", "" if len(cards) == 1 and not more else "s")
         body = "".join(cards) or (
@@ -2616,6 +2649,90 @@ simAll();})();</script>"""
             return '<div class="banner">&#9888; %s</div>' % e(message[2:])
         return ""
 
+    OV_CSS = """
+table.ov{border-collapse:collapse;width:100%;max-width:760px}
+table.ov th{text-align:left;font-size:13px;color:var(--mut);padding:4px 8px}
+table.ov td{padding:7px 8px;border-top:1px solid var(--line)}
+table.ov td.n,table.ov th.n{text-align:right;font-variant-numeric:tabular-nums;width:5em}
+table.ov tr.rh td{background:var(--card);font-weight:700;font-size:17px;border-top:2px solid var(--line)}
+table.ov tr.cm td:first-child{padding-left:22px}
+table.ov tr.none td,table.ov tr.none td a{color:var(--mut)}
+table.ov a{color:inherit;text-decoration:none}table.ov a:hover{text-decoration:underline}
+table.ov td.lm{white-space:nowrap}
+@media(max-width:520px){table.ov td,table.ov th{padding:8px 4px;font-size:14px}table.ov tr.rh td{font-size:15px}table.ov td.n,table.ov th.n{width:auto}table.ov tr.cm td:first-child{padding-left:14px}}
+"""
+
+    def render_overview(self, base, query):
+        """Uebersicht: je Revier und Kamera die Zahl der eingegangenen Mails und die letzte im gewaehlten Zeitraum."""
+        one = lambda k: (query.get(k) or [""])[0][:40]
+        zeit = self._zdefault(query)
+        preset, start, end, since, until = self._range({"z": zeit, "von": one("von"), "bis": one("bis")})
+        data = self.store.overview(since, until)
+        fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M") if d else ""
+        if start is None and end is None:
+            period = [("z", "alle")]
+        else:   # genau der angezeigte Zeitraum (auch bei 'letzte 24 Stunden'), damit Bilder dieselben Mails zeigen
+            period = [("z", "x")] + [(k, fmt(v)) for k, v in (("von", start), ("bis", end)) if v]
+
+        def link(path, items):
+            return path + "?" + "&amp;".join("%s=%s" % (k, quote(str(v), safe="")) for k, v in items if v != "")
+
+        def pic(mail_id):
+            row = self.store.get(mail_id)
+            return bool(row and (self.store.preview_path(mail_id) or (row["has_file"] and row["preview"] >= 0)))
+
+        def last_cell(sel, last, lid):
+            if not lid:
+                return "&ndash;"
+            text = e(time.strftime("%d.%m. %H:%M" if time.localtime(last).tm_year == time.localtime().tm_year else "%d.%m.%y %H:%M", time.localtime(last)))
+            if pic(lid):
+                return '<a href="%s" title="Foto gleich gro&szlig; zeigen">%s</a>' % (link("./", sel + period + [("open", lid)]), text)
+            return '<a href="%s" title="Mail ohne Foto: in der Liste zeigen">%s</a>' % (
+                link("mails", [("f", "all")] + sel + period), text)
+
+        groups = {}
+        for r in self.store.cameras():
+            groups.setdefault(self._revier_of(r), []).append(r)
+        order = sorted(groups, key=lambda k: (k in ("Unbenannt", "Ohne Revier"), k.casefold()))
+        total = sum(v[0] for v in data.values())
+        active = sum(1 for r in self.store.cameras() if data.get(r["address"]))
+        rows = []
+        for rv in order:
+            cams = []
+            for r in groups[rv]:
+                n, last, lid = data.get(r["address"], (0, None, None))
+                cams.append((not n, (self._cam_title(r["revier"], r["name"]) or r["address"]).casefold(), r, n, last, lid))
+            cams.sort(key=lambda t: (t[0], t[1]))
+            rn = sum(t[3] for t in cams)
+            lastc = max((t for t in cams if t[3]), key=lambda t: t[4] or 0, default=None)
+            rsel = [("r", rv)]
+            rows.append(
+                '<tr class="rh%s"><td><a href="%s">%s</a></td><td class="n">%s</td><td class="lm">%s</td></tr>'
+                % ("" if rn else " none", link("./", rsel + period), e(rv),
+                   '<a href="%s">%d</a>' % (link("./", rsel + period), rn) if rn else "&ndash;",
+                   last_cell(rsel, lastc[4], lastc[5]) if lastc else "&ndash;"))
+            for _none, _k, r, n, last, lid in cams:
+                csel = [("r", rv), ("c", r["address"])]
+                title = self._cam_title(r["revier"], r["name"]) or r["address"]
+                rows.append(
+                    '<tr class="cm%s"><td><a href="%s">%s</a></td><td class="n">%s</td><td class="lm">%s</td></tr>'
+                    % ("" if n else " none", link("./", csel + period), e(title),
+                       '<a href="%s">%d</a>' % (link("./", csel + period), n) if n else "&ndash;",
+                       last_cell(csel, last, lid) if n else "&ndash;"))
+        table = ('<table class="ov"><thead><tr><th>Revier / Kamera</th><th class="n">Bewegungen</th>'
+                 "<th>Letzte Bewegung</th></tr></thead><tbody>%s</tbody></table>" % "".join(rows)
+                 ) if rows else '<p class="small">Noch keine Kameras angelegt.</p>'
+        return (
+            '<!doctype html><html lang="de"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<base href="%s"><title>&Uuml;bersicht</title><style>%s</style></head><body>'
+            "<h1>&Uuml;bersicht</h1>%s%s"
+            '<form class="filters" method="get" action="uebersicht"><div class="frow">%s</div></form>'
+            '<p class="small">%d Bewegung%s von %d Kamera%s. Jede eingegangene Mail z&auml;hlt, egal ob etwas erkannt wurde.</p>%s</body></html>'
+            % (e(base), CSS + PICKER_CSS + self.OV_CSS, self._nav("overview"), self._storage_notice(),
+               self._timebar(preset, start, end), total, "" if total == 1 else "en", active, "" if active == 1 else "s", table)
+        )
+
     def render_cameras(self, base, message=""):
         rows = self.store.cameras()
         reviere = [r["name"] for r in self.store.reviere()]
@@ -2629,12 +2746,13 @@ simAll();})();</script>"""
             if current and current.casefold() not in {x.casefold() for x in reviere}:
                 opts += '<option value="%s" selected>%s</option>' % (e(current), e(current))
             lines.append(
-                "<tr%s><td>%s<input type=\"hidden\" name=\"addr\" value=\"%s\">%s</td>"
+                "<tr%s data-last=\"%d\"><td>%s<input type=\"hidden\" name=\"addr\" value=\"%s\">%s</td>"
                 '<td><input name="name" maxlength="80" value="%s" placeholder="%s"></td>'
                 '<td><select name="revier">%s</select></td>'
                 "<td>%s</td></tr>"
                 % (
                     ' class="new"' if fresh else "",
+                    int(r["last_seen"] or 0),
                     e(r["address"]),
                     e(r["address"]),
                     ' <span class="badge amber">neu</span>' if fresh else "",
@@ -2658,9 +2776,10 @@ simAll();})();</script>"""
             "<code>/share/kamera_relay/&lt;Revier&gt;/&lt;Klarname&gt;/</code>, die Ordner werden beim Speichern angepasst.</p>"
             '<form method="post" action="api/cameras">'
             "<table><thead><tr><th>Empfangsadresse</th><th>Klarname</th><th>Revier</th>"
-            "<th>Zuletzt</th></tr></thead><tbody>%s</tbody></table>"
-            "<p><button>Alles speichern</button></p></form></body></html>"
-            % (e(base), CSS, self._nav("cameras"), self._note(message), "".join(lines))
+            "<th id=\"sl\" style=\"cursor:pointer\" title=\"Nach Zuletzt sortieren (noch nie / &auml;lteste zuerst, nochmal klicken: neueste zuerst)\">"
+            "Zuletzt <span id=\"sa\">&#8645;</span></th></tr></thead><tbody>%s</tbody></table>"
+            "<p><button>Alles speichern</button></p></form>%s</body></html>"
+            % (e(base), CSS, self._nav("cameras"), self._note(message), "".join(lines), SORT_JS)
         )
 
     def render_reviere(self, base, message=""):

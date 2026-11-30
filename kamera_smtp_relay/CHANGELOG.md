@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- **Neuer Reiter „Übersicht“:** Je Revier und darunter je Kamera die Zahl der eingegangenen Mails (jede Mail zählt als Bewegung, egal ob etwas erkannt wurde) und Datum und Uhrzeit der letzten Bewegung. Zeitauswahl wie bei Bilder, Standard letzte 24 Stunden. Kameras ohne Bewegung zeigen einen Strich, sind grau und stehen am Ende ihres Reviers. Klick auf Revier, Kamera oder Anzahl öffnet die Bilder mit demselben Filter und exakt demselben Zeitraum, Klick auf die letzte Bewegung öffnet diese Mail in der Detailansicht (Mails ohne Foto die Liste)
+- **Bilder und Liste:** Standard-Zeitraum sind die letzten 24 Stunden (neue Voreinstellung „Letzte 24 Stunden“, die Pfeile springen um 24 Stunden). Der Knopf „Jetzt“ und der Knopf „Filtern“ entfallen. Revier und Kamera sind größer und stehen neben der Zeitauswahl, Status, Erkennung und Favoriten bleiben klein in der Zeile darunter. „Filter zurücksetzen“ erscheint nur, wenn etwas vom Standard abweicht
+- **Kameras:** Die Spalte „Zuletzt“ lässt sich per Klick auf die Überschrift sortieren (erst „noch nie“ und die älteste, nochmal klicken: die neueste zuerst)
+
 ## 1.3.5
 
 - **Kopf im großen Bild neu gegliedert:** Zeile 1 „Foto x von y“ (mit Mail-Nummer), Zeile 2 der Kameraname groß in Grün, Zeile 3 das Datum klein und die Uhrzeit groß in Grün

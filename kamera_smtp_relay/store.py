@@ -1285,6 +1285,14 @@ class Store:
         rows = self._query("SELECT status, COUNT(*) AS n FROM mails%s GROUP BY status" % where, args)
         return {r["status"]: r["n"] for r in rows}
 
+    def overview(self, since=None, until=None):
+        """Je Kamera: Anzahl aller eingegangenen Mails im Zeitraum, Zeit und Nummer der letzten.
+        -> {adresse: (anzahl, letzte_zeit, letzte_id)}"""
+        where, args = self._where("all", None, since, until)
+        rows = self._query(
+            "SELECT camera, COUNT(*) AS n, MAX(received) AS last, id AS lid FROM mails%s GROUP BY camera" % where, args)   # id: Zeile mit dem MAX(received) (SQLite)
+        return {r["camera"]: (r["n"], r["last"], r["lid"]) for r in rows}
+
     def oldest_waiting(self, now):
         """Alter der aeltesten wartenden Mail in Sekunden (oder None)."""
         rows = self._query(
