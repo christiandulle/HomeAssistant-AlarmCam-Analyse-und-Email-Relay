@@ -162,6 +162,13 @@ PRIORITY = ("mensch", "tier", "fahrzeug")   # nach dieser Klasse wird das Standb
 STATIC_IOU = 0.6       # Rahmen, die sich so stark ueberdecken, gelten als "nicht bewegt"
 STATIC_SHARE = 0.6     # Tier-Rahmen, der in so vielen anderen Bildern an derselben Stelle liegt, gilt als unbewegt
 STATIC_PENALTY = 0.25  # so viel Sicherheit wird einem unbewegten Tier-Rahmen fuer die Bildauswahl abgezogen
+STATIC_MAX_CONF = 0.80  # der Abzug gilt nur fuer unsichere Rahmen: ein Tier mit hoher Sicherheit, das steht oder frisst, ist echt
+COUNT_BONUS = 0.10     # Bonus je weiterem Tier (oder Fahrzeug) im Bild: mehr Tiere im Bild ist das bessere Standbild
+COUNT_MAX = 4          # ab so vielen Tieren waechst der Bonus nicht weiter
+MOTION_PENALTY = 0.30  # Abzug fuer ein bewegtes Tier (verwischt): mal Bewegung, hoechstens MOTION_CAP
+MOTION_CAP = 1.0       # Bewegung (Koerperlaengen pro Sekunde, siehe _motion) wird bei diesem Wert gedeckelt
+MOTION_MAX_DT = 1.0    # nur Nachbarbilder bis zu so viel Sekunden Abstand zeigen die Bewegung
+TIER_SIZE_WEIGHT = 0.3  # Gewicht der Rahmengroesse in der Wertung (vorher 0,5, ein grosses Tier ist oft ein laufendes)
 
 
 def person_conf(res):
@@ -218,7 +225,7 @@ def _eff_conf(c, cls, flags):
     b = class_box(c["res"], cls)
     if not b:
         return 0.0
-    return b[0] - (STATIC_PENALTY if flags.get(id(c)) else 0.0)
+    return b[0] - (STATIC_PENALTY if (flags.get(id(c)) and b[0] < STATIC_MAX_CONF) else 0.0)
 
 
 def refine_times(cands):
@@ -250,6 +257,44 @@ def _quality(c, tmax):
     return q - (0.5 if cut else 0.0)
 
 
+def class_boxes(res, cls):
+    """Alle Rechtecke (Sicherheit, x1, y1, x2, y2) der Klasse."""
+    return [tuple(b[1:6]) for b in (res.get("boxes") or []) if b[0] == cls]
+
+
+def _speed(box, others, dt):
+    """Bewegung eines Rechtecks zum naechsten gleichartigen im Nachbarbild: Mittelpunkt-Verschiebung plus
+    Groessenaenderung, in Koerperlaengen (Wurzel der Flaeche) pro Sekunde. None, wenn das Nachbarbild keins hat."""
+    if not others:
+        return None
+    sz = math.sqrt(max((box[3] - box[1]) * (box[4] - box[2]), 1e-6))
+    cx, cy = (box[1] + box[3]) / 2.0, (box[2] + box[4]) / 2.0
+    near = min(others, key=lambda o: math.hypot((o[1] + o[3]) / 2.0 - cx, (o[2] + o[4]) / 2.0 - cy))
+    d = math.hypot((near[1] + near[3]) / 2.0 - cx, (near[2] + near[4]) / 2.0 - cy)
+    osz = math.sqrt(max((near[3] - near[1]) * (near[4] - near[2]), 1e-6))
+    return (d / sz + abs(math.log(osz / sz))) / dt
+
+
+def _motion(ordered, i, cls):
+    """Wie stark sich die Tiere dieses Bildes gegenueber den zeitlich benachbarten Bildern (hoechstens MOTION_MAX_DT
+    Sekunden entfernt) bewegen: Mittel ueber alle Rechtecke und beide Nachbarn, 0 ohne Nachbarn. Ein Tier, das sich
+    bewegt, ist auf dem Standbild verwischt."""
+    c = ordered[i]
+    if c["t"] < 0:
+        return 0.0
+    mine = class_boxes(c["res"], cls)
+    werte = []
+    for j in (i - 1, i + 1):
+        if 0 <= j < len(ordered) and ordered[j]["t"] >= 0:
+            dt = abs(ordered[j]["t"] - c["t"])
+            if 0 < dt <= MOTION_MAX_DT:
+                theirs = class_boxes(ordered[j]["res"], cls)
+                s = [v for v in (_speed(b, theirs, dt) for b in mine) if v is not None]
+                if s:
+                    werte.append(sum(s) / len(s))
+    return sum(werte) / len(werte) if werte else 0.0
+
+
 def _box_quality(c, cls, eff, size_w):
     """Wertung fuer Tier und Fahrzeug: Sicherheit (bei Tier abzueglich Abzug fuer unbewegte Rahmen), Groesse des
     Objekts, etwas Mittennaehe, abgeschnitten wird abgewertet (nicht ausgeschlossen: oft das einzige gute Bild)."""
@@ -264,8 +309,9 @@ def pick_best(cands):
     """Waehlt das beste Standbild: {"t", "data", "res"}. Gibt (Kandidat, Schaerfe) zurueck.
     Die Klasse bestimmt die Rangfolge Mensch, Tier, Fahrzeug: Kommt eine Klasse ueber ihrer Schwelle vor, entscheidet
     nur deren Sicherheit (Band CONF_BAND), unter den Bildern im Band die Gesamtwertung. Bei Tier werden Rahmen, die sich
-    ueber das Video nicht bewegen, in der Sicherheit heruntergestuft. Ohne Treffer ueber der Schwelle gilt die alte
-    Regel (meiste Klassen)."""
+    ueber das Video nicht bewegen und unsicher sind (unter STATIC_MAX_CONF), in der Sicherheit heruntergestuft. Unter den
+    Bildern im Band zaehlen zusaetzlich: mehr Tiere im Bild (COUNT_BONUS) und kein bewegtes, verwischtes Tier
+    (MOTION_PENALTY). Ohne Treffer ueber der Schwelle gilt die alte Regel (meiste Klassen)."""
     if not cands:
         return None, 0.0
     cls = primary_class(cands)
@@ -282,7 +328,15 @@ def pick_best(cands):
         eff = {id(c): _eff_conf(c, cls, flags) for c in with_c}
         top = max(eff.values())
         pool = [c for c in with_c if eff[id(c)] >= top - CONF_BAND]
-        best = max(pool, key=lambda c: (_box_quality(c, cls, eff[id(c)], 0.5 if cls == "tier" else 0.3), c["t"]))
+        ordered = sorted(cands, key=lambda c: c["t"])
+        nummer = {id(c): i for i, c in enumerate(ordered)}
+
+        def wertung(c):
+            n = min(len(class_boxes(c["res"], cls)), COUNT_MAX)
+            bewegung = min(_motion(ordered, nummer[id(c)], cls), MOTION_CAP)
+            return (_box_quality(c, cls, eff[id(c)], TIER_SIZE_WEIGHT) + COUNT_BONUS * max(0, n - 1)
+                    - MOTION_PENALTY * bewegung, c["t"])
+        best = max(pool, key=wertung)
     b = class_box(best["res"], cls)
     return best, sharpness(best["data"], tuple(b[1:5]) if b else None)
 

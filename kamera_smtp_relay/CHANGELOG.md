@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.2
+
+- **Bessere Standbild-Wahl bei Tieren und Fahrzeugen** (Mensch unverändert): Tiere stehen oft zuerst und laufen dann los, das Bild aus der Bewegung ist bei schwachem IR-Licht verwischt. Unter den Bildern im Band (beste Sicherheit minus 10 Prozentpunkte) gilt wie bisher Sicherheit, Größe und Mittenlage, neu dazu:
+  - **Mehr Tiere im Bild sind besser:** +0,10 je weiterem Tier (oder Fahrzeug), höchstens bis 4
+  - **Bewegte Tiere werden abgewertet:** Abzug 0,30 mal Bewegung (Weg der Rahmenmitte plus Größenänderung zum nächsten gleichartigen Rahmen im Nachbarbild, höchstens 1 s entfernt, in Körperlängen pro Sekunde, höchstens 1,0). Ohne Nachbarbild keine Bewegung
+  - **Größe zählt weniger** (Gewicht 0,3 statt 0,5), ein großes Tier ist oft ein laufendes
+  - **Abzug für unbewegte Rahmen nur noch unter 0,80 Sicherheit:** Ein stehendes oder fressendes Tier mit hoher Sicherheit ist echt und wurde zu Unrecht abgewertet
+- Die Regel ist 1:1 aus dem Jagdmanager-Worker 0.3.0 übernommen, beide wählen dasselbe Standbild
+
 ## 1.5.1
 
 - **Standbild-Auswahl auch für Tiere:** Rangfolge Mensch, dann Tier, dann Fahrzeug. Gibt es keinen Menschen im Video, entscheidet die Tier-Sicherheit (Schwelle aus der Konfiguration, Band 10 Prozentpunkte). Unter den Bildern im Band gewinnt das Bild, auf dem das Tier groß und eher mittig ist. Am Rand abgeschnittene Bilder werden abgewertet, aber nicht ausgeschlossen. Ein Fahrzeug im Bild spielt bei Tieren keine Rolle mehr, auch nicht mit niedriger Fahrzeug-Schwelle

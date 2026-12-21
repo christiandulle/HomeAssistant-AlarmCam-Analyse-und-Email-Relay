@@ -310,8 +310,8 @@ Schickt eine Kamera ein Video, schneidet das Add-on daraus Standbilder: in den e
 Das beste Bild wird weitergeleitet (als normales Foto, ohne Video) und im Board angezeigt. Die Auswahl richtet sich nach den Schwellen der Bilderkennung und folgt der Rangfolge **Mensch, Tier, Fahrzeug**: Kommt eine Klasse über ihrer Schwelle vor, entscheidet nur deren Sicherheit. Bilder bis 10 Prozentpunkte darunter bleiben im Rennen, unter ihnen gewinnt die beste Gesamtwertung.
 
 - **Mensch:** Fahrzeug im selben Bild, Nähe zur Bildmitte, Größe der Person (schwach), nicht am Rand abgeschnitten, später ist leicht besser.
-- **Tier:** Größe des Tieres, etwas Mittennähe, am Rand abgeschnittene Bilder werden abgewertet, aber nicht ausgeschlossen. Ein Tier-Rahmen, der sich über das Video nicht bewegt (in mindestens 60 Prozent der anderen Bilder an derselben Stelle), ist eher eine falsche Erkennung (Fels, Baumstumpf) und wird bei der Auswahl heruntergestuft. Die Mail wird deshalb nie abgelehnt.
-- **Fahrzeug:** nur wenn weder Mensch noch Tier vorkommen, Größe und Mittennähe.
+- **Tier:** Größe des Tieres (schwach), etwas Mittennähe, am Rand abgeschnittene Bilder werden abgewertet, aber nicht ausgeschlossen. Mehr Tiere im Bild sind besser (+0,10 je weiterem Tier, bis 4). Ein laufendes Tier ist auf dem Standbild verwischt: Bewegung zu den Nachbarbildern (höchstens 1 s entfernt) wird abgewertet. Ein Tier-Rahmen, der sich über das Video nicht bewegt (in mindestens 60 Prozent der anderen Bilder an derselben Stelle) und unter 80 Prozent Sicherheit liegt, ist eher eine falsche Erkennung (Fels, Baumstumpf) und wird heruntergestuft. Ein stehendes Tier mit hoher Sicherheit ist echt. Die Mail wird nie abgelehnt.
+- **Fahrzeug:** nur wenn weder Mensch noch Tier vorkommen, Größe, Mittennähe, mehr Fahrzeuge im Bild und keine Bewegung wie beim Tier.
 
 Wird auf keinem Bild etwas über einer Schwelle erkannt, gilt die Mail wie ein leeres Foto (bei Filter „an“ wird sie nicht weitergeleitet). Im Log steht je Video eine Zeile „Standbild-Auswahl“ mit allen Bildern und Werten (m Mensch, f Fahrzeug, t Tier, ~ unbewegter Tier-Rahmen, * gewählt).
 
