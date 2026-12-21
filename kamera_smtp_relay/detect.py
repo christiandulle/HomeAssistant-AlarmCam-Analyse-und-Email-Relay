@@ -595,6 +595,18 @@ class DetectWorker(threading.Thread):
             self._release(mail_id, "fehler")
             return True
         best, sharp = video_mod.pick_best(cands)
+        extra = video_mod.refine_times(cands)   # um die besten Fundstellen von Mensch fein nachsehen
+        if extra:
+            for t, jpg in video_mod.extract_frames(data, extra):
+                try:
+                    res = self.detector.analyse(jpg)
+                except Exception as exc:
+                    log.debug("Standbild %s der Mail %s nicht auswertbar: %r", t, mail_id, exc)
+                    continue
+                ms += res.get("ms", 0)
+                cands.append({"t": t, "data": jpg, "ext": "jpg", "res": res})
+            best, sharp = video_mod.pick_best(cands)
+        log.info("[#%d] Standbild-Auswahl: %s", mail_id, video_mod.describe(cands, best))
         res = best["res"]
         label, confs, top = encode(res["confs"])
         lowc, lowb = encode_low(res.get("low", {}))

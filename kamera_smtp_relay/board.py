@@ -68,7 +68,7 @@ LIGHTBOX = """
 <div class="cap" id="lbc"></div>
 <div class="stage"><button class="nav" id="lbp" title="Zur&uuml;ck (&larr;)">&#8249;</button>
 <img id="lbi" alt=""><video id="lbvv" controls playsinline preload="metadata" style="display:none;max-width:calc(100vw - 150px);max-height:100%;border-radius:6px;background:#000"></video><button class="nav" id="lbn" title="Weiter (&rarr;)">&#8250;</button></div>
-<div class="ctl"><button id="lbvid" title="Video zu diesem Bild abspielen (Vollbild)" style="display:none">&#9654; Video</button><button id="lbbx" title="Rahmen und Erkennungs-Labels ein-/ausblenden">Rahmen</button><button id="lbdl" title="Foto herunterladen">&#8681; Foto</button></div>
+<div class="ctl"><span id="lbvg" style="font-size:12px;opacity:.7;color:#fff"></span><button id="lbvid" title="Video zu diesem Bild abspielen (Vollbild)" style="display:none">&#9654; Video</button><button id="lbbx" title="Rahmen und Erkennungs-Labels ein-/ausblenden">Rahmen</button><button id="lbdl" title="Foto herunterladen">&#8681; Foto</button></div>
 <div class="ctl"><button id="lbplay" title="Abspielen / Pause (Leertaste)">&#9654;</button><button id="lbdir" title="Abspielrichtung umschalten"></button><span class="lbl">Tempo</span><input type="range" id="lbs" min="100" max="3000" step="100" value="800"
 title="Anzeigedauer pro Foto"><span class="lbl" id="lbv">0,8 s</span></div>
 
@@ -139,7 +139,7 @@ function dlBtn(){var isv=vv.style.display!=='none';dlb.innerHTML=isv?'&#8681; Vi
 function dlNow(){var a=list[pos];if(!a)return;var isv=vv.style.display!=='none',u=isv?(vv.getAttribute('src')||''):a.href;if(!u)return;
 var k=document.createElement('a');k.href=u;var c=(a.getAttribute('data-cap')||'').replace(/\\(#\\d+\\)/,''),w=c.split('  -  '),nm=(w[0]+' '+(w[1]||'')).trim().replace(/[^A-Za-z0-9\u00c0-\u017f]+/g,'_').replace(/^_+|_+$/g,'');k.download=(nm||'alarmcam')+(isv?'.mp4':'.jpg');k.style.display='none';document.body.appendChild(k);k.click();document.body.removeChild(k);}
 function stopVid(){try{var fe=document.fullscreenElement||document.webkitFullscreenElement;if(fe===vv){var ef=document.exitFullscreen||document.webkitExitFullscreen;if(ef){var er=ef.call(document);if(er&&er.catch)er.catch(function(){});}}}catch(e){}try{vv.pause();}catch(e){}vv.removeAttribute('src');try{vv.load();}catch(e){}vv.style.display='none';im.style.display='';dlBtn();}
-function vidBtn(a){stopVid();var v=a.getAttribute('data-vid')||'';if(!v){vdb.style.display='none';return;}vdb.title=a.getAttribute('data-vinfo')||'';vdb.innerHTML='&#9654; Video'+(v!=='1'?' ('+v+')':'');vdb.style.display='';}
+function vidBtn(a){stopVid();var v=a.getAttribute('data-vid')||'',vg=document.getElementById('lbvg');if(vg)vg.textContent=a.getAttribute('data-vgone')||'';if(!v){vdb.style.display='none';return;}vdb.title=a.getAttribute('data-vinfo')||'';vdb.innerHTML='&#9654; Video'+(v!=='1'?' ('+v+')':'');vdb.style.display='';}
 function playVid(){var a=list[pos];if(!a)return;if(vv.style.display!=='none'){stopVid();vidBtn(a);placeDet();return;}stop();
 var touch=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);   // Vollbild automatisch nur auf Handy/Tablet, am Rechner reicht der Player
 if(touch&&!(vv.requestFullscreen||vv.webkitRequestFullscreen)&&vv.webkitEnterFullscreen){vv.removeAttribute('playsinline');vv.removeAttribute('webkit-playsinline');}
@@ -703,14 +703,23 @@ def video_mark(row):
     return '<span class="vm">&#9654; Video</span>' if has_video(row) else ""
 
 
+def video_gone(row):
+    """Hinweis fuers grosse Bild, wenn das Video aufbewahrungsbedingt geloescht wurde, sonst leer."""
+    keys = row.keys()
+    ts = row["vdeleted"] if "vdeleted" in keys else 0
+    if not ts or ("n_videos" in keys and row["n_videos"]):
+        return ""
+    return "Video am %s gel\u00f6scht" % time.strftime("%d.%m.%Y", time.localtime(ts))
+
+
 def zoom_attrs(row, caption, sim=False):
     """data-Attribute eines Foto-Links fuers grosse Bild (Beschriftung, Erkennung, Stern, Testmodell)."""
     keys = row.keys()
     st = STATUS.get(row["status"], (row["status"], ""))[0] if "status" in keys else ""
     vid, vinfo = video_info(row)
-    return ('data-vid="%s" data-vinfo="%s" data-cap="%s" data-det="%s" data-box="%s" data-id="%d" data-fav="%d" data-test="%s" data-tbox="%s"'
+    return ('data-vgone="%s" data-vid="%s" data-vinfo="%s" data-cap="%s" data-det="%s" data-box="%s" data-id="%d" data-fav="%d" data-test="%s" data-tbox="%s"'
             ' data-st="%s" data-sk="%s" data-lbl="%s" data-low="%s" data-lbox="%s" data-tlbox="%s"'
-            % (e(vid), e(vinfo), e(caption), e(det_text(row, sim)), e(det_boxes(row, sim)), row["id"],
+            % (e(video_gone(row)), e(vid), e(vinfo), e(caption), e(det_text(row, sim)), e(det_boxes(row, sim)), row["id"],
                1 if "fav" in keys and row["fav"] else 0, e(test_text(row, sim)), e(test_boxes(row, sim)),
                e(st), e(row["status"] if "status" in keys else ""), e(row["lbl"] if "lbl" in keys and row["lbl"] else ""),
                e(low_popup(row, sim)), e(low_boxes(row, "det", sim)), e(low_boxes(row, "test", sim))))

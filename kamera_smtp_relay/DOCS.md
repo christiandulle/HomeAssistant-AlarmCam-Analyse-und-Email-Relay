@@ -94,7 +94,7 @@ Der erste Reiter **Bilder** zeigt alle Vorschaubilder als Kacheln, ähnlich wie 
 - **Vorschau**: Jede Mail mit Foto zeigt ein Vorschaubild, auch nach der Zustellung. Ein Klick öffnet es als Popup. Mit den Pfeilen (oder den Pfeiltasten, am Handy Wischen) blätterst du durch alle Bilder der aktuellen Ansicht, `Esc` schließt. Die Vorschau ist das erste Foto der Mail (nur Fotos bis 6 MB, Videos haben keine bleibende Vorschau).
 - **Filter**: Zusätzlich zum Status (Alle, Probleme, Gedrosselt, …) lässt sich nach **Revier** und nach **einzelner Kamera** filtern. Das Blättern im Popup folgt dem Filter. Die Liste zeigt 500 Einträge je Seite, „Weitere 500 laden“ fügt die nächsten hinzu. Sie hat dieselbe Zeitauswahl wie die Galerie, auch „Alle in dieser Ansicht löschen“ wirkt nur auf die gewählte Auswahl (Zeitraum, Revier, Kamera, Status) und nennt vorher die Anzahl.
 - **Löschen**: pro Mail über „Löschen", mehrere über die Häkchen und „Ausgewählte löschen", oder „Alle in dieser Ansicht löschen" (nur die Treffer des aktuellen Status- und Kamerafilters). Mails, die noch auf die Zustellung warten, werden nie gelöscht.
-- **Automatisch**: Fotos samt Status werden nach der eingestellten Aufbewahrung (Standard 180 Tage) gelöscht. Ist das Speicherlimit voll (Standard 1024 MB = 1 GB), wird das jeweils älteste Foto gelöscht (FIFO), Favoriten und noch wartende Mails bleiben. Der Hinweis im Board erscheint nur, wenn der Speicher voll ist.
+- **Automatisch**: Fotos samt Status werden nach der eingestellten Aufbewahrung (Standard 180 Tage) gelöscht. Ist das Speicherlimit voll (Standard 1024 MB = 1 GB), werden zuerst die ältesten Videos gelöscht (das Standbild bleibt), danach das jeweils älteste Foto (FIFO), Favoriten und noch wartende Mails bleiben. Der Hinweis im Board erscheint nur, wenn der Speicher voll ist.
 - **Neu senden im Popup:** Oben im großen Bild steht neben dem Stern der Knopf „Neu senden“ (bei nicht weitergeleiteten Fotos mit dem Status in Klammern).
 
 ## Kameras
@@ -168,6 +168,7 @@ Die Verschlüsselung zum Ziel wird automatisch gewählt: SSL/TLS bei Port 465, S
 | Parameter | Standard | Bedeutung |
 |---|---|---|
 | Aufbewahrung (Tage) | 180 | Gilt für alle Fotos, auch gedrosselte, gescheiterte und nicht erkannte. Favoriten bleiben |
+| Aufbewahrung der Videos (Tage) | 0 | Videos (bis 10 MB und mehr) brauchen viel Platz. Mit z. B. 30 wird nach 30 Tagen nur das Video gelöscht, das Standbild bleibt bis zum Ende der Foto-Aufbewahrung. Der Eintrag sieht dann aus, als wäre nur ein Foto gekommen, im großen Bild steht „Video am … gelöscht“. 0 = Videos bleiben so lange wie die Fotos. Favoriten behalten ihr Video |
 | Speicherlimit (MB) | 1024 | Ist er voll, wird das älteste Foto gelöscht (FIFO), das Board zeigt einen Hinweis |
 
 **7 Bilderkennung:** 1 Thread, Schwellen Tier 25 %, Mensch 30 %, Auto/Fahrzeug 30 %.

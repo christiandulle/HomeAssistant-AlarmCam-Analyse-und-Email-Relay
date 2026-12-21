@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- **Neue Einstellung „Aufbewahrung der Videos (Tage)“:** Videos füllen den Speicher viel schneller als Fotos. Mit z. B. 30 wird nach 30 Tagen nur das Video gelöscht, das Standbild bleibt bis zum Ende der Foto-Aufbewahrung (180 Tage). In der Liste sieht der Eintrag dann aus, als wäre von Anfang an nur ein Foto gekommen, im großen Bild steht dezent „Video am … gelöscht“. 0 (Standard) = Videos bleiben so lange wie die Fotos. Favoriten behalten ihr Video
+- **Speicherlimit:** Ist der Speicher voll, werden zuerst die ältesten Videos einzeln gelöscht (die Standbilder bleiben), erst danach ganze Fotos
+- **Neue Standbild-Auswahl bei Videos:** Ist im Video ein Mensch über seiner Schwelle (Einstellung der Bilderkennung) erkannt, entscheidet dessen Sicherheit. Nur Bilder bis 10 Prozentpunkte darunter bleiben im Rennen, unter ihnen gewinnt die beste Gesamtwertung: Fahrzeug im selben Bild (nach Sicherheit gewichtet), Nähe zur Bildmitte, Größe der Person (schwach), nicht am Rand abgeschnitten und ein kleiner Bonus für spätere Bilder. Dadurch gewinnt nicht mehr ein Bild mit zwei falschen Treffern (z. B. Schirm am Boden als Fahrzeug und Mensch) gegen ein Bild mit der echten Person. Ohne Mensch gilt die bisherige Regel
+- **Feiner nachgesehen:** Das Raster geht jetzt über das ganze Video (alle 2 s bis 10 s, dann alle 4 s bis 58 s), danach werden um die beiden sichersten Fundstellen von Mensch zusätzliche Bilder im Abstand von 0,5 s und 1 s ausgewertet
+- **Log:** Pro Video steht eine Zeile „Standbild-Auswahl“ mit allen Bildern und ihren Werten (m = Mensch, f = Fahrzeug, t = Tier, * = gewählt)
+
 ## 1.4.0
 
 - **Neuer Reiter „Übersicht“:** Je Revier und darunter je Kamera die Zahl der eingegangenen Mails (jede Mail zählt als Bewegung, egal ob etwas erkannt wurde) und Datum und Uhrzeit der letzten Bewegung. Zeitauswahl wie bei Bilder, Standard letzte 24 Stunden. Kameras ohne Bewegung zeigen einen Strich, sind grau und stehen am Ende ihres Reviers. Klick auf Revier, Kamera oder Anzahl öffnet die Bilder mit demselben Filter und exakt demselben Zeitraum, Klick auf die letzte Bewegung öffnet diese Mail in der Detailansicht (Mails ohne Foto die Liste)

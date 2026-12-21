@@ -8,8 +8,10 @@ from email.parser import BytesParser
 
 log = logging.getLogger("relay")
 
-# Zeitpunkte der Standbilder (Sekunden): die ersten 10 s alle 2 s, danach alle 4 s bis 30 s
-SAMPLE_SECONDS = (0, 2, 4, 6, 8, 10, 14, 18, 22, 26, 30)
+# Zeitpunkte der Standbilder (Sekunden): die ersten 10 s alle 2 s, danach alle 4 s bis 58 s (iGeek: bis 60 s)
+SAMPLE_SECONDS = (0, 2, 4, 6, 8, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50, 54, 58)
+REFINE_TOP = 2                      # so viele beste Fundstellen werden danach fein nachgesehen
+REFINE_OFFSETS = (-1.0, -0.5, 0.5, 1.0)   # Abstaende (s) der Zusatzbilder um jede Fundstelle
 CONF_BAND = 0.10    # Bilder bis zu so viel unter der besten Sicherheit bleiben im Rennen, dann entscheidet die Lage im Bild
 EDGE = 0.01         # Objekte, die naeher als 1 % am Bildrand liegen, gelten als abgeschnitten
 CENTER_TIE = 0.03   # so nah beieinander liegende Mittennaehe gilt als gleich, dann entscheidet die Schaerfe
@@ -42,8 +44,9 @@ def sample_times(duration):
     return out or [0]
 
 
-def extract_frames(data):
-    """Schneidet aus einem Video die Standbilder aus: [(Sekunde, JPEG-Bytes)]. Fehler -> leere Liste."""
+def extract_frames(data, times=None):
+    """Schneidet aus einem Video die Standbilder aus: [(Sekunde, JPEG-Bytes)]. times: eigene Zeitpunkte statt des
+    Rasters (nur solche innerhalb der Videolaenge). Fehler -> leere Liste."""
     try:
         import av
     except ImportError:
@@ -56,7 +59,11 @@ def extract_frames(data):
             duration = float(container.duration) / 1_000_000.0 if container.duration else 0.0
             if not duration and stream.duration and stream.time_base:
                 duration = float(stream.duration * stream.time_base)
-            for t in sample_times(duration):
+            if times is None:
+                todo = sample_times(duration)
+            else:
+                todo = [t for t in times if 0 <= t < (duration or 1e9) - 0.05]
+            for t in todo:
                 try:
                     container.seek(int(t * 1_000_000), any_frame=False, backward=True, stream=None)
                     got = None
@@ -151,8 +158,81 @@ def placement(res):
     return cut, (csum / wsum if wsum else 0.5)
 
 
+def person_conf(res):
+    """Sicherheit fuer Mensch (0, wenn er unter der in der Konfiguration eingestellten Schwelle liegt)."""
+    return (res.get("confs") or {}).get("mensch", 0.0)
+
+
+def _person_size(res):
+    """Wurzel der Flaeche des sichersten Mensch-Rechtecks (0..1); 0, wenn keins."""
+    best = None
+    for b in res.get("boxes") or []:
+        if b[0] == "mensch" and (best is None or b[1] > best[1]):
+            best = b
+    if not best:
+        return 0.0
+    return math.sqrt(max(0.0, (best[4] - best[2]) * (best[5] - best[3])))
+
+
+def refine_times(cands):
+    """Zusaetzliche Zeitpunkte (s) um die sichersten Fundstellen von Mensch, die noch nicht ausgewertet sind."""
+    have = {c["t"] for c in cands}
+    pers = sorted((c for c in cands if c["t"] >= 0 and person_conf(c["res"]) > 0),
+                  key=lambda c: -person_conf(c["res"]))[:REFINE_TOP]
+    out = []
+    for c in pers:
+        for off in REFINE_OFFSETS:
+            t = round(c["t"] + off, 2)
+            if t >= 0 and t not in have and t not in out:
+                out.append(t)
+    return sorted(out)
+
+
+def _quality(c, tmax):
+    """Wertung eines Bildes aus dem Mensch-Band: Sicherheit Mensch, Fahrzeug im selben Bild (nach Sicherheit
+    gewichtet), Naehe zur Mitte, Groesse der Person (schwach) und ein kleiner Bonus fuer spaetere Bilder."""
+    res = c["res"]
+    cut, ctr = placement(res)
+    vehicle = (res.get("confs") or {}).get("fahrzeug", 0.0)
+    late = (c["t"] / tmax) if (tmax > 0 and c["t"] > 0) else 0.0
+    q = person_conf(res) + 0.5 * vehicle + 0.3 * ctr + 0.3 * min(1.0, _person_size(res) / 0.5) + 0.05 * late
+    return q - (0.5 if cut else 0.0)
+
+
 def pick_best(cands):
-    """Waehlt den besten Kandidaten: {"t", "data", "res"}. Reihenfolge: meiste Klassen ueber der Schwelle; unter den
+    """Waehlt das beste Standbild: {"t", "data", "res"}. Gibt (Kandidat, Schaerfe) zurueck.
+    Gibt es Bilder mit Mensch ueber der Schwelle, entscheidet dessen Sicherheit: nur Bilder bis CONF_BAND darunter
+    bleiben im Rennen, unter ihnen gewinnt die beste Gesamtwertung (siehe _quality). Ohne Mensch gilt die alte
+    Regel (meiste Klassen)."""
+    if not cands:
+        return None, 0.0
+    with_p = [c for c in cands if person_conf(c["res"]) > 0]
+    if not with_p:
+        return _pick_classes(cands)
+    top = max(person_conf(c["res"]) for c in with_p)
+    pool = [c for c in with_p if person_conf(c["res"]) >= top - CONF_BAND]
+    tmax = max(c["t"] for c in cands)
+    best = max(pool, key=lambda c: (_quality(c, tmax), c["t"]))
+    box = None
+    for b in best["res"].get("boxes") or []:
+        if b[0] == "mensch":
+            box = tuple(b[2:6])
+            break
+    return best, sharpness(best["data"], box)
+
+
+def describe(cands, best):
+    """Eine Logzeile: welche Bilder mit welchen Werten im Rennen waren (m=Mensch, f=Fahrzeug, t=Tier)."""
+    parts = []
+    for c in sorted(cands, key=lambda c: c["t"]):
+        confs = c["res"].get("confs") or {}
+        v = ",".join("%s%.2f" % (k[0], confs[k]) for k in ("mensch", "fahrzeug", "tier") if k in confs) or "-"
+        parts.append("%s%s:%s" % ("*" if c is best else "", "Foto" if c["t"] < 0 else ("%g" % c["t"]), v))
+    return " ".join(parts)
+
+
+def _pick_classes(cands):
+    """Auswahl ohne Mensch im Video: Waehlt den besten Kandidaten: {"t", "data", "res"}. Reihenfolge: meiste Klassen ueber der Schwelle; unter den
     Bildern mit hoechstens CONF_BAND weniger Sicherheit zuerst solche, bei denen kein Objekt den Bildrand beruehrt,
     dann die mit den Objekten am naechsten zur Mitte; bei fast gleicher Lage das schaerfste, zuletzt das mittlere Bild.
     Gibt (Kandidat, Schaerfe) zurueck (Schaerfe 0, wenn sie nicht gebraucht wurde)."""

@@ -13,7 +13,7 @@ Es gibt genau einen Port. Ob die Kamera mit SSL/TLS, mit STARTTLS oder
 unverschluesselt sendet, wird pro Verbindung automatisch erkannt.
 """
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 import asyncio
 import hmac
@@ -110,6 +110,7 @@ DEFAULTS = {
     "retry_minutes": 30,
     "retention_days": 180,
     "storage_mb": 1024,
+    "video_retention_days": 0,
     # Bilderkennung (lokal, MegaDetector V6): markiert Mensch / Tier / Fahrzeug / leer
     "detect_threads": 1,
     "detect_threshold_tier": 25,
@@ -124,6 +125,7 @@ LIMITS = {
     "retry_minutes": (0, 1440),
     "retention_days": (1, 3650),
     "storage_mb": (50, 1000000),
+    "video_retention_days": (0, 3650),
     "backup_port": (1, 65535),
     "detect_threads": (1, 4),
     "detect_threshold_tier": (10, 95),
@@ -1273,13 +1275,14 @@ class RelayServer:
             )
         log.info(
             "Zustellung: Drosselung %s, Wartezeit zwischen Mails %d s, Wiederholung bis %d Min, "
-            "Aufbewahrung %d Tage, Speicherlimit %d MB",
+            "Aufbewahrung %d Tage (Videos: %s), Speicherlimit %d MB",
             "%d Min pro Kamera" % self.cfg["throttle_minutes"]
             if self.cfg["throttle_minutes"]
             else "aus",
             self.cfg["send_delay_seconds"],
             self.cfg["retry_minutes"],
             self.cfg["retention_days"],
+            ("%d Tage" % self.cfg["video_retention_days"]) if self.cfg["video_retention_days"] else "wie Fotos",
             self.cfg["storage_mb"],
         )
         counts = self.store.counts()
@@ -1346,7 +1349,8 @@ def main():
 
     try:
         store = Store(DATA_DIR, cfg["retention_days"], cfg["storage_mb"], share_dir=PHOTOS_DIR,
-                      use_share=cfg["photo_storage"], keep_sent=cfg["photo_storage"])
+                      use_share=cfg["photo_storage"], keep_sent=cfg["photo_storage"],
+                      video_retention_days=cfg["video_retention_days"])
         NAME_STORE[0] = store
     except OSError as exc:
         log.error("Datenordner %s nicht nutzbar: %s", DATA_DIR, exc)

@@ -316,7 +316,8 @@ def placeholder_name(address):
 
 
 class Store:
-    def __init__(self, data_dir, retention_days=180, storage_mb=1024, share_dir=None, use_share=False, keep_sent=True):
+    def __init__(self, data_dir, retention_days=180, storage_mb=1024, share_dir=None, use_share=False, keep_sent=True,
+                 video_retention_days=0):
         self.dir = data_dir
         self.share = share_dir            # Fotoordner auf dem Share (Revier/Kamera/Foto)
         self.use_share = bool(use_share and share_dir)
@@ -326,8 +327,10 @@ class Store:
         os.makedirs(self.spool, exist_ok=True)
         os.makedirs(self.previews, exist_ok=True)
         self.retention = int(retention_days) * 86400
+        self.video_retention = int(video_retention_days or 0) * 86400   # 0 = wie die Fotos
         self.cap = int(storage_mb) * 1024 * 1024
         self.evicted_at = 0.0
+        self.videos_purged = 0
         self.lock = threading.RLock()
         self.db = sqlite3.connect(os.path.join(data_dir, "relay.db"), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -346,7 +349,8 @@ class Store:
                              ("det_ms", "INTEGER DEFAULT 0"), ("test_ms", "INTEGER DEFAULT 0"),
                              ("lbl", "TEXT DEFAULT ''"), ("det_low", "TEXT DEFAULT ''"), ("det_lowb", "TEXT DEFAULT ''"),
                              ("test_low", "TEXT DEFAULT ''"), ("test_lowb", "TEXT DEFAULT ''"),
-                             ("vsec", "REAL DEFAULT -1"), ("vsharp", "REAL DEFAULT 0"), ("vframes", "INTEGER DEFAULT 0")):
+                             ("vsec", "REAL DEFAULT -1"), ("vsharp", "REAL DEFAULT 0"), ("vframes", "INTEGER DEFAULT 0"),
+                             ("vdeleted", "REAL DEFAULT 0")):
                 if col not in mail_cols:  # Bilderkennung (ab 1.11.0)
                     self.db.execute("ALTER TABLE mails ADD COLUMN %s %s" % (col, ddl))
             columns = [r[1] for r in self.db.execute("PRAGMA table_info(cameras)")]
@@ -1357,12 +1361,55 @@ class Store:
                 except OSError:
                     pass
 
+    def _drop_video(self, mail_id):
+        """Nur das Video einer Mail loeschen, das Standbild bleibt. Die Mail sieht danach aus, als waere von Anfang
+        an nur ein Foto gekommen (n_videos=0); vdeleted merkt sich den Zeitpunkt fuer den Hinweis im grossen Bild.
+        Gibt die freigegebenen Bytes zurueck."""
+        path = self.video_path(mail_id)
+        size = 0
+        if path:
+            try:
+                size = os.path.getsize(path)
+                os.remove(path)
+            except OSError:
+                pass
+        with self.lock:
+            self.db.execute("UPDATE mails SET n_videos=0, vdeleted=?, pbytes=MAX(pbytes-?, 0) WHERE id=?",
+                            (time.time(), size, mail_id))
+            self.db.commit()
+        return size
+
+    def _video_rows(self, where, args=(), limit=None):
+        """Mails mit aufbewahrtem, ausgewertetem Video (ohne Favoriten und wartende Mails), aelteste zuerst."""
+        sql = ("SELECT id FROM mails WHERE n_videos>0 AND vsec>=0 AND fav=0"
+               " AND status NOT IN ('queued','sending','held')" + where + " ORDER BY id")
+        if limit:
+            sql += " LIMIT %d" % limit
+        with self.lock:
+            return [r["id"] for r in self.db.execute(sql, args).fetchall()]
+
+    def purge_videos(self, now=None):
+        """Videos loeschen, die aelter als die Video-Aufbewahrung sind (0 = aus). Gibt die Anzahl zurueck."""
+        if not self.video_retention or self.video_retention >= self.retention:
+            return 0
+        now = time.time() if now is None else now
+        ids = self._video_rows(" AND received<?", (now - self.video_retention,))
+        for mail_id in ids:
+            self._drop_video(mail_id)
+        return len(ids)
+
     def _enforce_cap(self):
-        """Speicherlimit einhalten: aelteste Fotos zuerst loeschen (FIFO). Favoriten und noch
-        wartende Mails bleiben. Gibt die geloeschten Nummern zurueck."""
+        """Speicherlimit einhalten: zuerst die aeltesten Videos einzeln loeschen (das Standbild bleibt), erst dann
+        die aeltesten Fotos samt Mail (FIFO). Favoriten und noch wartende Mails bleiben. Gibt die geloeschten
+        Nummern ganzer Mails zurueck."""
         removed = []
         with self.lock:
             total = self.storage_bytes()
+            while total > self.cap:
+                ids = self._video_rows("", (), 1)
+                if not ids:
+                    break
+                total -= self._drop_video(ids[0]) or 1
             while total > self.cap:
                 row = self.db.execute(
                     "SELECT id, size, pbytes, has_file FROM mails WHERE fav=0"
@@ -1399,5 +1446,6 @@ class Store:
         for row in rows:
             self._remove_file(row["id"])
             self._remove_preview(row["id"], photos.get(row["id"]))
+        self.videos_purged = self.purge_videos(now)
         discarded = self._enforce_cap()
         return len(rows), discarded

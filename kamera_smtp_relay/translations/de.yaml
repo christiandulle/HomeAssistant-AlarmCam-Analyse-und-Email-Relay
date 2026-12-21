@@ -63,6 +63,9 @@ configuration:
   retention_days:
     name: "6 Fotospeicher: Aufbewahrung (Tage)"
     description: So lange bleiben die Fotos samt Status gespeichert, auf dem Share (bei ausgeschalteter Fotoablage intern im Add-on), auch gedrosselte, gescheiterte und nicht erkannte (Standard 180). Danach werden sie automatisch gelöscht. Favoriten bleiben immer erhalten.
+  video_retention_days:
+    name: "6 Fotospeicher: Aufbewahrung der Videos (Tage)"
+    description: So lange bleiben die Videos hinter den Standbildern gespeichert (z. B. 30). Danach wird nur das Video gelöscht, das Standbild bleibt bis zum Ablauf der Foto-Aufbewahrung, und der Eintrag sieht aus, als wäre nur ein Foto gekommen. 0 = Videos bleiben so lange wie die Fotos (Standard). Favoriten behalten ihr Video. Ist das Speicherlimit voll, werden zuerst die ältesten Videos gelöscht, erst danach ganze Fotos.
   storage_mb:
     name: "6 Fotospeicher: Speicherlimit (MB)"
     description: Maximaler Platz für alle gespeicherten Fotos, auf dem Share bzw. intern bei ausgeschalteter Fotoablage (Standard 1024 = 1 GB). Ist er voll, wird das jeweils älteste Foto gelöscht (Favoriten bleiben) und das Board zeigt einen Hinweis.

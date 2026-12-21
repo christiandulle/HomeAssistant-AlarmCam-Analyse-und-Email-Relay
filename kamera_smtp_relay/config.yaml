@@ -1,5 +1,5 @@
 name: "AlarmCam Analyse und Mail-Relay"
-version: "1.4.0"
+version: "1.5.0"
 slug: "kamera_smtp_relay"
 description: "Zentrale Alarmmail-Verwaltung für Kameras mit Bildanalyse und selektiver Weiterleitung."
 arch:
@@ -41,6 +41,7 @@ options:
   retry_minutes: 30
   retention_days: 180
   storage_mb: 1024
+  video_retention_days: 0
   detect_threads: 1
   detect_threshold_tier: 25
   detect_threshold_mensch: 30
@@ -69,6 +70,7 @@ schema:
   retry_minutes: "int(0,1440)"
   retention_days: "int(1,3650)"
   storage_mb: "int(50,1000000)"
+  video_retention_days: "int(0,3650)"
   detect_threads: "int(1,4)"
   detect_threshold_tier: "int(10,95)"
   detect_threshold_mensch: "int(10,95)"
