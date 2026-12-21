@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- **Standbild-Auswahl auch für Tiere:** Rangfolge Mensch, dann Tier, dann Fahrzeug. Gibt es keinen Menschen im Video, entscheidet die Tier-Sicherheit (Schwelle aus der Konfiguration, Band 10 Prozentpunkte). Unter den Bildern im Band gewinnt das Bild, auf dem das Tier groß und eher mittig ist. Am Rand abgeschnittene Bilder werden abgewertet, aber nicht ausgeschlossen. Ein Fahrzeug im Bild spielt bei Tieren keine Rolle mehr, auch nicht mit niedriger Fahrzeug-Schwelle
+- **Unbewegte Tier-Rahmen werden heruntergestuft:** Liegt der Rahmen des Tieres in mindestens 60 Prozent der anderen Bilder an fast derselben Stelle, ist es eher eine falsche Erkennung (Fels, Baumstumpf). Die Sicherheit wird für die Auswahl um 0,25 gekürzt. Die Mail wird nie abgelehnt, nur das Bild weniger bevorzugt
+- Die Feinsuche (0,5 s und 1 s) läuft jetzt um die besten Fundstellen der gewählten Klasse, also auch um Tiere und Fahrzeuge. Die Logzeile „Standbild-Auswahl“ markiert unbewegte Tier-Rahmen mit ~
+
 ## 1.5.0
 
 - **Neue Einstellung „Aufbewahrung der Videos (Tage)“:** Videos füllen den Speicher viel schneller als Fotos. Mit z. B. 30 wird nach 30 Tagen nur das Video gelöscht, das Standbild bleibt bis zum Ende der Foto-Aufbewahrung (180 Tage). In der Liste sieht der Eintrag dann aus, als wäre von Anfang an nur ein Foto gekommen, im großen Bild steht dezent „Video am … gelöscht“. 0 (Standard) = Videos bleiben so lange wie die Fotos. Favoriten behalten ihr Video

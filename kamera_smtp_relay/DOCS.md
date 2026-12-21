@@ -305,8 +305,14 @@ Unterstützt werden die YOLO-Varianten von MegaDetector V6 (v9/v10) im ONNX-Form
 
 ### Videos
 
-Schickt eine Kamera ein Video, schneidet das Add-on daraus Standbilder: in den ersten 10 Sekunden alle 2 Sekunden, danach alle 4 Sekunden, bis zu 30 Sekunden. Jedes Standbild läuft durch die Erkennung. Ein mitgeschicktes Foto zählt als zusätzliches Bild.
+Schickt eine Kamera ein Video, schneidet das Add-on daraus Standbilder: in den ersten 10 Sekunden alle 2 Sekunden, danach alle 4 Sekunden, bis 58 Sekunden. Jedes Standbild läuft durch die Erkennung. Ein mitgeschicktes Foto zählt als zusätzliches Bild. Um die beiden besten Fundstellen werden danach zusätzliche Bilder im Abstand von 0,5 und 1 Sekunde ausgewertet.
 
-Das beste Bild wird weitergeleitet (als normales Foto, ohne Video) und im Board angezeigt. Es hat die meisten erkannten Klassen. Unter den Bildern mit ähnlicher Sicherheit (bis 10 Prozentpunkte unter dem besten) gewinnt das, auf dem die erkannten Objekte nicht am Bildrand abgeschnitten sind und der Bildmitte am nächsten liegen, danach das schärfste Bild. Wird auf keinem Bild etwas erkannt, gilt die Mail wie ein leeres Foto (bei Filter „an“ wird sie nicht weitergeleitet).
+Das beste Bild wird weitergeleitet (als normales Foto, ohne Video) und im Board angezeigt. Die Auswahl richtet sich nach den Schwellen der Bilderkennung und folgt der Rangfolge **Mensch, Tier, Fahrzeug**: Kommt eine Klasse über ihrer Schwelle vor, entscheidet nur deren Sicherheit. Bilder bis 10 Prozentpunkte darunter bleiben im Rennen, unter ihnen gewinnt die beste Gesamtwertung.
+
+- **Mensch:** Fahrzeug im selben Bild, Nähe zur Bildmitte, Größe der Person (schwach), nicht am Rand abgeschnitten, später ist leicht besser.
+- **Tier:** Größe des Tieres, etwas Mittennähe, am Rand abgeschnittene Bilder werden abgewertet, aber nicht ausgeschlossen. Ein Tier-Rahmen, der sich über das Video nicht bewegt (in mindestens 60 Prozent der anderen Bilder an derselben Stelle), ist eher eine falsche Erkennung (Fels, Baumstumpf) und wird bei der Auswahl heruntergestuft. Die Mail wird deshalb nie abgelehnt.
+- **Fahrzeug:** nur wenn weder Mensch noch Tier vorkommen, Größe und Mittennähe.
+
+Wird auf keinem Bild etwas über einer Schwelle erkannt, gilt die Mail wie ein leeres Foto (bei Filter „an“ wird sie nicht weitergeleitet). Im Log steht je Video eine Zeile „Standbild-Auswahl“ mit allen Bildern und Werten (m Mensch, f Fahrzeug, t Tier, ~ unbewegter Tier-Rahmen, * gewählt).
 
 Das Video bleibt immer abgelegt, neben dem Foto im Kameraordner. Im Board trägt die Kachel den Marker „Video“. In der Vergrößerung steht unter dem Foto der Knopf „Video“: Auf Handy und Tablet startet ein Klick das Video sofort im Vollbild, am Rechner läuft es zunächst in der Vergrößerung (Vollbild über den Player). Spulen ist jeweils möglich, für den genauen Blick. Enthält die Mail mehrere Videos, wird nur das erste ausgewertet. Löschen im Board entfernt Foto und Video. Videos brauchen deutlich mehr Speicher als Fotos, das Speicherlimit zählt sie mit.

@@ -158,27 +158,78 @@ def placement(res):
     return cut, (csum / wsum if wsum else 0.5)
 
 
+PRIORITY = ("mensch", "tier", "fahrzeug")   # nach dieser Klasse wird das Standbild gewaehlt (die erste, die vorkommt)
+STATIC_IOU = 0.6       # Rahmen, die sich so stark ueberdecken, gelten als "nicht bewegt"
+STATIC_SHARE = 0.6     # Tier-Rahmen, der in so vielen anderen Bildern an derselben Stelle liegt, gilt als unbewegt
+STATIC_PENALTY = 0.25  # so viel Sicherheit wird einem unbewegten Tier-Rahmen fuer die Bildauswahl abgezogen
+
+
 def person_conf(res):
     """Sicherheit fuer Mensch (0, wenn er unter der in der Konfiguration eingestellten Schwelle liegt)."""
     return (res.get("confs") or {}).get("mensch", 0.0)
 
 
-def _person_size(res):
-    """Wurzel der Flaeche des sichersten Mensch-Rechtecks (0..1); 0, wenn keins."""
+def class_box(res, cls):
+    """Sicherstes Rechteck (Sicherheit, x1, y1, x2, y2) der Klasse oder None."""
     best = None
     for b in res.get("boxes") or []:
-        if b[0] == "mensch" and (best is None or b[1] > best[1]):
+        if b[0] == cls and (best is None or b[1] > best[1]):
             best = b
-    if not best:
+    return tuple(best[1:6]) if best else None
+
+
+def _person_size(res):
+    """Wurzel der Flaeche des sichersten Mensch-Rechtecks (0..1); 0, wenn keins."""
+    b = class_box(res, "mensch")
+    return math.sqrt(max(0.0, (b[3] - b[1]) * (b[4] - b[2]))) if b else 0.0
+
+
+def primary_class(cands):
+    """Klasse, nach der gewaehlt wird: Mensch vor Tier vor Fahrzeug, sofern ueber der Schwelle erkannt."""
+    for cls in PRIORITY:
+        if any(cls in (c["res"].get("confs") or {}) for c in cands):
+            return cls
+    return None
+
+
+def _iou(a, b):
+    ix = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    iy = max(0.0, min(a[4], b[4]) - max(a[2], b[2]))
+    inter = ix * iy
+    union = (a[3] - a[1]) * (a[4] - a[2]) + (b[3] - b[1]) * (b[4] - b[2]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def static_flags(cands, cls="tier"):
+    """{id(Kandidat): unbewegt?} fuer Bilder mit Rahmen der Klasse. Ein Rahmen gilt als unbewegt, wenn er in mindestens
+    STATIC_SHARE der anderen Bilder mit Rahmen (mindestens 2) an fast derselben Stelle liegt: ein Tier, das sich nicht
+    bewegt, ist eher eine falsche Erkennung (Fels, Baumstumpf). Das Bild wird nur heruntergestuft, nie abgelehnt."""
+    boxes = [(c, class_box(c["res"], cls)) for c in cands]
+    boxes = [(c, b) for c, b in boxes if b]
+    out = {}
+    for c, b in boxes:
+        others = [o for oc, o in boxes if oc is not c]
+        same = sum(1 for o in others if _iou(b, o) >= STATIC_IOU)
+        out[id(c)] = len(others) >= 2 and same >= STATIC_SHARE * len(others)
+    return out
+
+
+def _eff_conf(c, cls, flags):
+    b = class_box(c["res"], cls)
+    if not b:
         return 0.0
-    return math.sqrt(max(0.0, (best[4] - best[2]) * (best[5] - best[3])))
+    return b[0] - (STATIC_PENALTY if flags.get(id(c)) else 0.0)
 
 
 def refine_times(cands):
-    """Zusaetzliche Zeitpunkte (s) um die sichersten Fundstellen von Mensch, die noch nicht ausgewertet sind."""
+    """Zusaetzliche Zeitpunkte (s) um die sichersten Fundstellen der Hauptklasse, die noch nicht ausgewertet sind."""
+    cls = primary_class(cands)
+    if not cls:
+        return []
+    flags = static_flags(cands, cls) if cls == "tier" else {}
     have = {c["t"] for c in cands}
-    pers = sorted((c for c in cands if c["t"] >= 0 and person_conf(c["res"]) > 0),
-                  key=lambda c: -person_conf(c["res"]))[:REFINE_TOP]
+    pers = sorted((c for c in cands if c["t"] >= 0 and cls in (c["res"].get("confs") or {})),
+                  key=lambda c: -_eff_conf(c, cls, flags))[:REFINE_TOP]
     out = []
     for c in pers:
         for off in REFINE_OFFSETS:
@@ -199,34 +250,52 @@ def _quality(c, tmax):
     return q - (0.5 if cut else 0.0)
 
 
+def _box_quality(c, cls, eff, size_w):
+    """Wertung fuer Tier und Fahrzeug: Sicherheit (bei Tier abzueglich Abzug fuer unbewegte Rahmen), Groesse des
+    Objekts, etwas Mittennaehe, abgeschnitten wird abgewertet (nicht ausgeschlossen: oft das einzige gute Bild)."""
+    conf, x1, y1, x2, y2 = class_box(c["res"], cls)
+    size = min(1.0, math.sqrt(max(0.0, (x2 - x1) * (y2 - y1))) / 0.5)
+    d = min(1.0, math.hypot(((x1 + x2) / 2 - 0.5) / 0.5, ((y1 + y2) / 2 - 0.5) / 0.5) / math.sqrt(2))
+    cut = x1 <= EDGE or y1 <= EDGE or x2 >= 1 - EDGE or y2 >= 1 - EDGE
+    return eff + size_w * size + 0.1 * (1.0 - d) - (0.3 if cut else 0.0)
+
+
 def pick_best(cands):
     """Waehlt das beste Standbild: {"t", "data", "res"}. Gibt (Kandidat, Schaerfe) zurueck.
-    Gibt es Bilder mit Mensch ueber der Schwelle, entscheidet dessen Sicherheit: nur Bilder bis CONF_BAND darunter
-    bleiben im Rennen, unter ihnen gewinnt die beste Gesamtwertung (siehe _quality). Ohne Mensch gilt die alte
+    Die Klasse bestimmt die Rangfolge Mensch, Tier, Fahrzeug: Kommt eine Klasse ueber ihrer Schwelle vor, entscheidet
+    nur deren Sicherheit (Band CONF_BAND), unter den Bildern im Band die Gesamtwertung. Bei Tier werden Rahmen, die sich
+    ueber das Video nicht bewegen, in der Sicherheit heruntergestuft. Ohne Treffer ueber der Schwelle gilt die alte
     Regel (meiste Klassen)."""
     if not cands:
         return None, 0.0
-    with_p = [c for c in cands if person_conf(c["res"]) > 0]
-    if not with_p:
+    cls = primary_class(cands)
+    if cls is None:
         return _pick_classes(cands)
-    top = max(person_conf(c["res"]) for c in with_p)
-    pool = [c for c in with_p if person_conf(c["res"]) >= top - CONF_BAND]
-    tmax = max(c["t"] for c in cands)
-    best = max(pool, key=lambda c: (_quality(c, tmax), c["t"]))
-    box = None
-    for b in best["res"].get("boxes") or []:
-        if b[0] == "mensch":
-            box = tuple(b[2:6])
-            break
-    return best, sharpness(best["data"], box)
+    with_c = [c for c in cands if cls in (c["res"].get("confs") or {})]
+    if cls == "mensch":
+        top = max(person_conf(c["res"]) for c in with_c)
+        pool = [c for c in with_c if person_conf(c["res"]) >= top - CONF_BAND]
+        tmax = max(c["t"] for c in cands)
+        best = max(pool, key=lambda c: (_quality(c, tmax), c["t"]))
+    else:
+        flags = static_flags(cands, cls) if cls == "tier" else {}
+        eff = {id(c): _eff_conf(c, cls, flags) for c in with_c}
+        top = max(eff.values())
+        pool = [c for c in with_c if eff[id(c)] >= top - CONF_BAND]
+        best = max(pool, key=lambda c: (_box_quality(c, cls, eff[id(c)], 0.5 if cls == "tier" else 0.3), c["t"]))
+    b = class_box(best["res"], cls)
+    return best, sharpness(best["data"], tuple(b[1:5]) if b else None)
 
 
 def describe(cands, best):
-    """Eine Logzeile: welche Bilder mit welchen Werten im Rennen waren (m=Mensch, f=Fahrzeug, t=Tier)."""
+    """Eine Logzeile: welche Bilder mit welchen Werten im Rennen waren (m=Mensch, f=Fahrzeug, t=Tier, ~ = Tier-Rahmen
+    unbewegt, * = gewaehlt)."""
+    flags = static_flags(cands, "tier")
     parts = []
     for c in sorted(cands, key=lambda c: c["t"]):
         confs = c["res"].get("confs") or {}
-        v = ",".join("%s%.2f" % (k[0], confs[k]) for k in ("mensch", "fahrzeug", "tier") if k in confs) or "-"
+        v = ",".join("%s%.2f%s" % (k[0], confs[k], "~" if (k == "tier" and flags.get(id(c))) else "")
+                     for k in ("mensch", "fahrzeug", "tier") if k in confs) or "-"
         parts.append("%s%s:%s" % ("*" if c is best else "", "Foto" if c["t"] < 0 else ("%g" % c["t"]), v))
     return " ".join(parts)
 
