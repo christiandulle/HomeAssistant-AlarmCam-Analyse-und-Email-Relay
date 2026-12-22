@@ -768,8 +768,10 @@ def det_badge(row):
 
 
 class Board:
-    def __init__(self, cfg, store, runtime, wake, bind, port, allowed, detector=None):
+    def __init__(self, cfg, store, runtime, wake, bind, port, allowed, detector=None, jm=None, jm_wake=None):
         self.detector = detector
+        self.jm = jm
+        self.jm_wake = jm_wake
         self.cfg = cfg
         self.store = store
         self.runtime = runtime
@@ -1089,6 +1091,13 @@ class Board:
             self.store.delete(mail_id)
             log.info("[#%d] im Board geloescht", mail_id)
             return self._redirect(req, ctx, "deleted")
+        if path == "/api/jm-resend-failed":
+            n = self.jm.requeue_failed() if self.jm else 0
+            if n:
+                log.info("%d Jagdmanager-Zustellung(en) auf Wunsch im Board erneut eingereiht", n)
+                if self.jm_wake:
+                    self.jm_wake()
+            return self._redirect(req, ctx, "jmresent%d" % n)
         if path == "/api/resend-failed":
             ids = self.store.requeue_failed()
             for mail_id in ids:
@@ -1251,7 +1260,37 @@ class Board:
             body = body.replace("</body>", '<i id="topid" data-t="%d" hidden></i></body>' % top, 1)
         self._send(req, 200, body, extra={"Cache-Control": "no-store"})
 
+    def _jm_badge(self, mail_id):
+        """Kleiner Marker: Kopie an Jagdmanager gesendet, wartet oder fehlgeschlagen (leer ohne Jagdmanager-Adresse)."""
+        if self.jm is None:
+            return ""
+        state, err = self.jm.status_for(mail_id)
+        if state == "sent":
+            return ' <span class="badge green" title="Kopie an Jagdmanager gesendet">JM &#10003;</span>'
+        if state == "queued":
+            return ' <span class="badge amber" title="%s">JM wartet</span>' % e(err or "Kopie an Jagdmanager wartet auf die Zustellung")
+        if state == "failed":
+            return ' <span class="badge red" title="%s">JM Fehler</span>' % e(err or "Zustellung an Jagdmanager fehlgeschlagen")
+        return ""
+
+    def _jm_note(self):
+        """Zeile fuer die Uebersicht: offene und fehlgeschlagene Jagdmanager-Zustellungen, Knopf zum erneuten Senden."""
+        if self.jm is None:
+            return ""
+        c = self.jm.counts()
+        open_n, failed = c["queued"] + c["sending"], c["failed"]
+        if not (self.cfg.get("jm_enabled") or open_n or failed):
+            return ""
+        text = "Jagdmanager: %d wartend, %d fehlgeschlagen." % (open_n, failed)
+        btn = ""
+        if failed:
+            btn = (' <form method="post" action="api/jm-resend-failed" style="display:inline">'
+                   '<button type="submit">Fehlgeschlagene erneut senden</button></form>')
+        return '<p class="small">%s%s</p>' % (e(text), btn)
+
     def _message(self, code):
+        if code.startswith("jmresent") and code[8:].isdigit():
+            return "%s Jagdmanager-Zustellung(en) erneut eingereiht." % code[8:]
         if code == "resent":
             return "Mail wurde erneut zur Zustellung eingereiht."
         if code.startswith("resent") and code[6:].isdigit():
@@ -1761,7 +1800,7 @@ class Board:
                 % (src, zoom_attrs(r, "%s  -  %s" % (title, time.strftime("%d.%m.%y %H:%M:%S", time.localtime(r["received"])))), src,
                    '<span class="dt">%s</span>' % e(det_text(r)) if det_text(r) else "",
                    ('<span class="fv">&#9733;</span>' if r["fav"] else "") + video_mark(r),
-                   e(title), det_badge(r) + status_badge(r), e(when))
+                   e(title), det_badge(r) + status_badge(r) + self._jm_badge(r["id"]), e(when))
             )
         last_id = rows[-1]["id"] if rows else 0
         if frag:   # Nachladen: nur die Karten plus Marke, ob es noch mehr gibt
@@ -2737,9 +2776,9 @@ table.ov td.lm{white-space:nowrap}
             '<base href="%s"><title>&Uuml;bersicht</title><style>%s</style></head><body>'
             "<h1>&Uuml;bersicht</h1>%s%s"
             '<form class="filters" method="get" action="uebersicht"><div class="frow">%s</div></form>'
-            '<p class="small">%d Bewegung%s von %d Kamera%s. Jede eingegangene Mail z&auml;hlt, egal ob etwas erkannt wurde.</p>%s</body></html>'
+            '<p class="small">%d Bewegung%s von %d Kamera%s. Jede eingegangene Mail z&auml;hlt, egal ob etwas erkannt wurde.</p>%s%s</body></html>'
             % (e(base), CSS + PICKER_CSS + self.OV_CSS, self._nav("overview"), self._storage_notice(),
-               self._timebar(preset, start, end), total, "" if total == 1 else "en", active, "" if active == 1 else "s", table)
+               self._timebar(preset, start, end), total, "" if total == 1 else "en", active, "" if active == 1 else "s", self._jm_note(), table)
         )
 
     def render_cameras(self, base, message=""):
@@ -2848,7 +2887,7 @@ table.ov td.lm{white-space:nowrap}
             content.append("%d Foto%s" % (r["n_images"], "" if r["n_images"] == 1 else "s"))
         if r["n_videos"]:
             content.append("%d Video%s" % (r["n_videos"], "" if r["n_videos"] == 1 else "s"))
-        content_html = e(", ".join(content) or "Mail") + det_badge(r) + '<div class="small">%s</div>' % e(
+        content_html = e(", ".join(content) or "Mail") + det_badge(r) + self._jm_badge(mail_id) + '<div class="small">%s</div>' % e(
             fmt_size(r["size"])
         )
         if r["preview_type"] == "image" and self.store.preview_path(mail_id):

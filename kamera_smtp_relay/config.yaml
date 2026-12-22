@@ -1,5 +1,5 @@
 name: "AlarmCam Analyse und Mail-Relay"
-version: "1.5.2"
+version: "1.6.0"
 slug: "kamera_smtp_relay"
 description: "Zentrale Alarmmail-Verwaltung für Kameras mit Bildanalyse und selektiver Weiterleitung."
 arch:
@@ -42,6 +42,11 @@ options:
   retention_days: 180
   storage_mb: 1024
   video_retention_days: 0
+  jm_enabled: true
+  jm_domain: "cam.jagdmanager.eu"
+  jm_host: "cam.jagdmanager.eu"
+  jm_port: 587
+  jm_retry_minutes: 360
   detect_threads: 1
   detect_threshold_tier: 25
   detect_threshold_mensch: 30
@@ -71,6 +76,11 @@ schema:
   retention_days: "int(1,3650)"
   storage_mb: "int(50,1000000)"
   video_retention_days: "int(0,3650)"
+  jm_enabled: bool
+  jm_domain: str
+  jm_host: str
+  jm_port: port
+  jm_retry_minutes: "int(0,10080)"
   detect_threads: "int(1,4)"
   detect_threshold_tier: "int(10,95)"
   detect_threshold_mensch: "int(10,95)"

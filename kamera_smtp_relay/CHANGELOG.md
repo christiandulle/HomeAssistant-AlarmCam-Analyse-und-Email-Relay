@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0
+
+- **Weiterleitung an Jagdmanager (Parallelbetrieb):** Trägt eine Kamera zusätzlich zur RevierSpion-Adresse eine Adresse `<code>@cam.jagdmanager.eu` als zweiten Empfänger ein, geht diese Mail als unverändertes Original (Videos, auch das Zoom-Bild einer PTZ-Kamera) an den Jagdmanager-Server. Entscheidend ist die Empfängeradresse, das Add-on braucht keine Kameraliste und keine Zugangsdaten für Jagdmanager. Der Weg zu RevierSpion bleibt unverändert, ohne Jagdmanager-Adresse ändert sich nichts
+- **Eigene Zustellung:** eigener Thread und eigene Warteschlange (`jm_ausgang.db`, Rohmails im Ordner `jm/`). Ein Ausfall auf einer Seite hält die andere nie auf. Die Kopie wartet nicht auf die Bilderkennung und unterliegt weder Drosselung noch Filter noch „Weiterleitung aus“
+- **Wiederholung nach Antwort:** 250 fertig. 4xx (z. B. 452) und Verbindungsfehler werden bis „Wiederholen bei Fehlern“ (Standard 360 Minuten) in Stufen von 30 s bis 30 Min wiederholt. **5xx (550) nie**, sonst sperrt Jagdmanager die Heim-IP 15 Minuten. Pro Jagdmanager-Adresse eine eigene Zustellung
+- **Sichtbar:** Logzeilen „an Jagdmanager angenommen / Versuch gescheitert / endgültig abgelehnt“, Marker im Board (JM ✓, JM wartet, JM Fehler), Zähler wartender und fehlgeschlagener Zustellungen in der Übersicht mit Knopf zum erneuten Senden
+- **Start-Prüfung** nur auf Verbindung und TLS (EHLO, STARTTLS), ohne `RCPT TO`: es wird nichts gezählt und keine IP gesperrt
+- **Neue Einstellungen** (Gruppe 8 „Jagdmanager“): Weiterleitung an/aus (Standard an), Adress-Domain, Server, Port (587), Wiederholdauer (360 Minuten). Aus = Jagdmanager-Adressen werden angenommen und verworfen, die Kamera sieht keinen Fehler
+- Eine Mail nur an Jagdmanager (ohne RevierSpion-Empfänger) wird weitergeleitet, legt aber keinen Board-Eintrag und keine Kamera an
+- Tests: `tests/test_jm.py` (20 Tests mit zwei Fake-Zielservern). Gegenprobe: entfernte Empfänger-Trennung, wiederholtes 550, Kopie nach Zoom-Entfernung und gemeinsame Pause beider Wege werden von den Tests gefunden
+
 ## 1.5.2
 
 - **Bessere Standbild-Wahl bei Tieren und Fahrzeugen** (Mensch unverändert): Tiere stehen oft zuerst und laufen dann los, das Bild aus der Bewegung ist bei schwachem IR-Licht verwischt. Unter den Bildern im Band (beste Sicherheit minus 10 Prozentpunkte) gilt wie bisher Sicherheit, Größe und Mittenlage, neu dazu:

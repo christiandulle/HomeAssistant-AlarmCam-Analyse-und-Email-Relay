@@ -8,6 +8,6 @@ RUN pip install --no-cache-dir aiosmtpd==1.4.6 numpy onnxruntime pillow av
 COPY models/megadetector_v6.onnx /app/models/megadetector_v6.onnx
 
 WORKDIR /app
-COPY relay.py store.py board.py detect.py tune.py video.py /app/
+COPY relay.py store.py board.py detect.py tune.py video.py jm.py /app/
 
 CMD ["python3", "-u", "/app/relay.py"]

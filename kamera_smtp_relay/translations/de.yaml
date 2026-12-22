@@ -69,6 +69,21 @@ configuration:
   storage_mb:
     name: "6 Fotospeicher: Speicherlimit (MB)"
     description: Maximaler Platz für alle gespeicherten Fotos, auf dem Share bzw. intern bei ausgeschalteter Fotoablage (Standard 1024 = 1 GB). Ist er voll, wird das jeweils älteste Foto gelöscht (Favoriten bleiben) und das Board zeigt einen Hinweis.
+  jm_enabled:
+    name: "8 Jagdmanager: Weiterleitung an Jagdmanager"
+    description: Standard an. Trägt eine Kamera zusätzlich zur RevierSpion-Adresse eine Adresse @cam.jagdmanager.eu als zweiten Empfänger ein, geht diese Mail unverändert (Original, auch Videos) an den Jagdmanager-Server. Der Weg zu RevierSpion bleibt unverändert. Ohne solche Adresse ändert sich nichts. Aus = Jagdmanager-Adressen werden angenommen und verworfen (die Kamera sieht keinen Fehler).
+  jm_domain:
+    name: "8 Jagdmanager: Adress-Domain"
+    description: Empfänger mit dieser Domain gehen an Jagdmanager (Standard cam.jagdmanager.eu). Alle anderen Domains außer den erlaubten Empfänger-Domains werden weiter abgelehnt.
+  jm_host:
+    name: "8 Jagdmanager: Server"
+    description: Server für die Zustellung (Standard cam.jagdmanager.eu). Ohne Anmeldung, die Zertifikatsprüfung ist normal.
+  jm_port:
+    name: "8 Jagdmanager: Port"
+    description: Standard 587 (STARTTLS). 465 = SSL/TLS von Beginn an. Port 25 gibt es bei Jagdmanager nicht.
+  jm_retry_minutes:
+    name: "8 Jagdmanager: Wiederholen bei Fehlern (Minuten)"
+    description: So lange versucht das Relay eine Mail an Jagdmanager zuzustellen (Standard 360). Eine endgültige Ablehnung (550, Code unbekannt oder Kamera pausiert) wird nie wiederholt. Gescheiterte Mails bleiben liegen und lassen sich in der Übersicht erneut senden.
   detect_threads:
     name: "7 Bilderkennung: Threads"
     description: Wie viele CPU-Kerne die Erkennung höchstens nutzt (Standard 1, höchstens 4). Mehr Threads erkennen schneller, belasten Home Assistant aber stärker. Die Erkennung läuft immer mit der niedrigsten Priorität.

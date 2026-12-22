@@ -55,6 +55,23 @@ Das Board „AlarmCam“ ist nur nach dem Login in Home Assistant erreichbar und
 Hinweis: RevierSpion verwendet als Zeit den Empfang der Mail. Eine nachgesendete Mail
 erscheint dort mit der Uhrzeit des Nachsendens.
 
+## Jagdmanager (Parallelbetrieb)
+
+Die Kamera schickt wie bisher an das Add-on. Trägt sie als **zweiten Empfänger** eine Adresse `<code>@cam.jagdmanager.eu` ein, leitet das Add-on diese Mail zusätzlich an den Jagdmanager-Server weiter. Den Code zeigt Jagdmanager unter Verwaltung, Kameras und Adressen. Der Weg zu RevierSpion bleibt unverändert, das Add-on braucht keine Kameraliste für Jagdmanager.
+
+**Einrichtung an der Kamera:** SMTP-Server, Absender, Benutzer und Passwort wie bisher (das Add-on). Empfänger 1: die RevierSpion-Adresse wie heute. Empfänger 2: `<code>@cam.jagdmanager.eu`. Das Add-on braucht für Jagdmanager keine Zugangsdaten.
+
+**Was passiert mit der Mail:**
+- Das Add-on trennt die Empfänger. RevierSpion bekommt nur die RevierSpion-Adresse und läuft wie bisher (Drosselung, Filter, Standbild-Auswahl, Board). Jagdmanager bekommt nur seine Adresse.
+- Die Jagdmanager-Kopie ist das **unveränderte Original** (Videos in voller Länge, auch das Zoom-Bild einer PTZ-Kamera). Sie wartet nicht auf die Bilderkennung und unterliegt weder Drosselung noch „Nur Fotos mit Erkennung weiterleiten“ noch „Fotos an das Ziel weiterleiten“. Erkennung und Limits macht Jagdmanager selbst.
+- Pro Jagdmanager-Adresse gibt es eine eigene Zustellung (Jagdmanager nimmt eine Kamera pro Mail).
+- Eine Mail nur an Jagdmanager (ohne RevierSpion-Empfänger) wird weitergeleitet, erscheint aber nicht im Board.
+- Ist „Jagdmanager: Weiterleitung“ aus, werden Jagdmanager-Adressen angenommen und verworfen. Die Kamera sieht keinen Fehler.
+
+**Eigene Zustellung:** Die Jagdmanager-Zustellung hat einen eigenen Thread und eine eigene Warteschlange (Datei `jm_ausgang.db` und Ordner `jm/` im Datenordner). Fällt eine Seite aus, läuft die andere weiter. Antworten von Jagdmanager: 250 = angenommen. 4xx (z. B. 452 zu viele Mails, höchstens 60 pro Kamera und Stunde) und Verbindungsfehler werden in Stufen wiederholt (30 s bis 30 Min, bis zur eingestellten Dauer). **550 (Code unbekannt oder Kamera pausiert) wird nie wiederholt**, denn nach 5 Fehlversuchen mit unbekanntem Code sperrt Jagdmanager die absendende IP-Adresse 15 Minuten. Gescheiterte Mails bleiben als Rohmail liegen (bis zum Ende der Foto-Aufbewahrung), erledigte Zustellungen werden gelöscht.
+
+**Sichtbar:** Im Protokoll steht pro Mail `an Jagdmanager angenommen`, `Versuch n gescheitert, nächster in …` oder `endgültig abgelehnt`. Im Board trägt jede Mail mit Jagdmanager-Kopie einen Marker (JM ✓ gesendet, JM wartet, JM Fehler). In der Übersicht steht die Zahl wartender und fehlgeschlagener Zustellungen, mit Knopf „Fehlgeschlagene erneut senden“. Beim Start prüft das Add-on nur Verbindung und TLS (EHLO, STARTTLS), nie mit `RCPT TO`, damit nichts gezählt und keine IP gesperrt wird.
+
 ## Backup-SMTP-Server (optional)
 
 Unter „Optional: Backup-SMTP: …“ kannst du einen zweiten Zielserver eintragen (Server, Port, Benutzer, Passwort, Absender), z. B. Brevo als Ersatz für GMX. Wirkung:
@@ -169,6 +186,11 @@ Die Verschlüsselung zum Ziel wird automatisch gewählt: SSL/TLS bei Port 465, S
 |---|---|---|
 | Aufbewahrung (Tage) | 180 | Gilt für alle Fotos, auch gedrosselte, gescheiterte und nicht erkannte. Favoriten bleiben |
 | Aufbewahrung der Videos (Tage) | 0 | Videos (bis 10 MB und mehr) brauchen viel Platz. Mit z. B. 30 wird nach 30 Tagen nur das Video gelöscht, das Standbild bleibt bis zum Ende der Foto-Aufbewahrung. Der Eintrag sieht dann aus, als wäre nur ein Foto gekommen, im großen Bild steht „Video am … gelöscht“. 0 = Videos bleiben so lange wie die Fotos. Favoriten behalten ihr Video |
+| Jagdmanager: Weiterleitung | an | Mails mit einer Empfängeradresse @cam.jagdmanager.eu gehen unverändert an Jagdmanager (siehe Abschnitt „Jagdmanager“). Aus = solche Adressen werden angenommen und verworfen |
+| Jagdmanager: Adress-Domain | cam.jagdmanager.eu | Empfänger mit dieser Domain gehen an Jagdmanager |
+| Jagdmanager: Server | cam.jagdmanager.eu | Ohne Anmeldung, normale Zertifikatsprüfung |
+| Jagdmanager: Port | 587 | STARTTLS; 465 = SSL/TLS von Beginn an. Port 25 gibt es bei Jagdmanager nicht |
+| Jagdmanager: Wiederholen bei Fehlern (Minuten) | 360 | So lange wird eine Mail an Jagdmanager wiederholt, bevor sie als gescheitert gilt |
 | Speicherlimit (MB) | 1024 | Ist er voll, wird das älteste Foto gelöscht (FIFO), das Board zeigt einen Hinweis |
 
 **7 Bilderkennung:** 1 Thread, Schwellen Tier 25 %, Mensch 30 %, Auto/Fahrzeug 30 %.

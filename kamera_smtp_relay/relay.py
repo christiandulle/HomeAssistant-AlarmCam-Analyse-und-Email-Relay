@@ -13,7 +13,7 @@ Es gibt genau einen Port. Ob die Kamera mit SSL/TLS, mit STARTTLS oder
 unverschluesselt sendet, wird pro Verbindung automatisch erkannt.
 """
 
-VERSION = "1.5.2"
+VERSION = "1.6.0"
 
 import asyncio
 import hmac
@@ -36,6 +36,7 @@ from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, TLSSetupException
 from board import Board
 from store import Runtime, Store, drop_second_image
 import detect
+import jm
 
 warnings.filterwarnings("ignore", module="aiosmtpd")
 
@@ -111,6 +112,12 @@ DEFAULTS = {
     "retention_days": 180,
     "storage_mb": 1024,
     "video_retention_days": 0,
+    # Jagdmanager (Parallelbetrieb): Mails an <code>@jm_domain gehen als Original an den Jagdmanager-Server
+    "jm_enabled": True,
+    "jm_domain": "cam.jagdmanager.eu",
+    "jm_host": "cam.jagdmanager.eu",
+    "jm_port": 587,
+    "jm_retry_minutes": 360,
     # Bilderkennung (lokal, MegaDetector V6): markiert Mensch / Tier / Fahrzeug / leer
     "detect_threads": 1,
     "detect_threshold_tier": 25,
@@ -126,6 +133,8 @@ LIMITS = {
     "retention_days": (1, 3650),
     "storage_mb": (50, 1000000),
     "video_retention_days": (0, 3650),
+    "jm_port": (1, 65535),
+    "jm_retry_minutes": (0, 10080),
     "backup_port": (1, 65535),
     "detect_threads": (1, 4),
     "detect_threshold_tier": (10, 95),
@@ -205,6 +214,8 @@ def load_config():
     if not domains and default_domain(cfg["target_host"]):
         domains = [default_domain(cfg["target_host"])]
     cfg["allowed_domains"] = domains
+    cfg["jm_domain"] = str(cfg["jm_domain"]).strip().lower().lstrip("@")
+    cfg["jm_host"] = str(cfg["jm_host"]).strip()
 
     for key, (low, high) in LIMITS.items():
         try:
@@ -218,7 +229,7 @@ def load_config():
             value = clamped
         cfg[key] = value
 
-    for key in ("photo_storage", "forward_enabled", "detect_enabled", "detect_only_forward"):
+    for key in ("photo_storage", "forward_enabled", "detect_enabled", "detect_only_forward", "jm_enabled"):
         value = cfg[key]
         cfg[key] = value if isinstance(value, bool) else str(value).strip().lower() in ("1", "true", "ja", "yes", "an", "on")
     # intern: "an" = nur Fotos mit Erkennung weiterleiten (haelt Mails bis zur Entscheidung zurueck)
@@ -456,12 +467,15 @@ def fmt_dur(seconds):
 class RelayHandler:
     """Nimmt Mails an, speichert sie und uebergibt sie der Zustellung."""
 
-    def __init__(self, cfg, store, wake, detector=None):
+    def __init__(self, cfg, store, wake, detector=None, jm_outbox=None, jm_wake=None):
         self.cfg = cfg
         self.detector = detector
         self.store = store
         self.wake = wake
         self.allowed = set(cfg["allowed_domains"])
+        self.jm_domain = cfg["jm_domain"] if cfg["jm_domain"] not in self.allowed else ""
+        self.jm = jm_outbox
+        self.jm_wake = jm_wake
 
     async def handle_EHLO(self, server, session, envelope, hostname, responses):
         session.host_name = hostname
@@ -481,6 +495,11 @@ class RelayHandler:
 
     async def handle_RCPT(self, server, session, envelope, address, rcpt_options):
         domain = address.rsplit("@", 1)[1].lower() if "@" in address else ""
+        if self.jm_domain and domain == self.jm_domain:
+            # Jagdmanager-Adresse: immer annehmen (auch bei ausgeschalteter Weiterleitung, dann wird sie in
+            # handle_DATA still verworfen). Die Kamera soll nie einen Fehler sehen, der den RevierSpion-Weg stoert.
+            envelope.rcpt_tos.append(address)
+            return "250 OK"
         if domain not in self.allowed:
             log.warning("Empfaenger abgelehnt (Domain nicht erlaubt): %s", address)
             note_session(session, "rcpt_denied", "Empfaenger-Domain nicht erlaubt: %s" % address, camera=address, known=True)
@@ -489,10 +508,37 @@ class RelayHandler:
         envelope.rcpt_tos.append(address)
         return "250 OK"
 
+    def _jm_enqueue(self, mail_id, mail_from, codes, original, session):
+        """Legt die Original-Mail je Jagdmanager-Adresse in die eigene Warteschlange (nie ein Fehler fuer die Kamera)."""
+        tag = "#%d" % mail_id if mail_id else "ohne Board-Eintrag"
+        if not self.cfg["jm_enabled"] or self.jm is None:
+            log.info("[%s] Jagdmanager-Adresse angenommen und verworfen (Weiterleitung an Jagdmanager ist aus)", tag)
+            return
+        for addr in codes:
+            try:
+                jm_id = self.jm.add(mail_id, addr, mail_from, original)
+                log.info("[%s] fuer Jagdmanager vorgemerkt (JM %d, %.0f kB)", tag, jm_id, len(original) / 1024)
+            except Exception as exc:
+                log.error("[%s] Jagdmanager-Kopie konnte nicht gespeichert werden: %r", tag, exc)
+        if self.jm_wake:
+            self.jm_wake()
+
     async def handle_DATA(self, server, session, envelope):
         peer = peer_ip(session)
-        rcpts = list(envelope.rcpt_tos)
+        all_rcpts = list(envelope.rcpt_tos)
+        rcpts = [r for r in all_rcpts if not jm.is_jm_address(r, self.jm_domain)]
+        jm_codes = []   # je Jagdmanager-Code eine eigene Zustellung (der Server nimmt eine Kamera pro Mail)
+        for r in all_rcpts:
+            if jm.is_jm_address(r, self.jm_domain) and r.strip().lower() not in jm_codes:
+                jm_codes.append(r.strip().lower())
         content = envelope.original_content or envelope.content
+        original = content   # unveraendertes Original fuer Jagdmanager (ohne Entfernen des Zoom-Bilds)
+        if jm_codes and not rcpts:
+            # nur Jagdmanager-Empfaenger: nicht ins Board, nur weiterleiten
+            self._jm_enqueue(None, envelope.mail_from, jm_codes, original, session)
+            session.relay_mails = getattr(session, "relay_mails", 0) + 1
+            session.relay_recorded = False
+            return "250 OK"
         window = int(self.cfg["throttle_minutes"]) * 60
         loop = asyncio.get_running_loop()
         zoom_dropped = 0
@@ -520,6 +566,8 @@ class RelayHandler:
 
         mail_id = result["id"]
         info = result["info"]
+        if jm_codes:
+            self._jm_enqueue(mail_id, envelope.mail_from, jm_codes, original, session)
         if self.detector and (info["n_images"] or info["n_videos"]):
             self.detector.submit(mail_id, video=bool(info["n_videos"]))
         session.relay_mails = getattr(session, "relay_mails", 0) + 1
@@ -1123,6 +1171,8 @@ class RelayServer:
         self.store = store
         self.runtime = runtime
         self.deliverer = Deliverer(cfg, store, runtime)
+        self.jm_outbox = jm.JmOutbox(DATA_DIR, cfg["retention_days"])
+        self.jm_deliverer = jm.JmDeliverer(cfg, self.jm_outbox)
         self.detector = None
         if cfg["detect_enabled"]:
             if detect.available():
@@ -1136,9 +1186,10 @@ class RelayServer:
         self.maintenance = Maintenance(store, self.deliverer.wake)
         self.board = Board(
             cfg, store, runtime, self.deliverer.wake, BOARD_BIND, BOARD_PORT, BOARD_ALLOW,
-            detector=self.detector,
+            detector=self.detector, jm=self.jm_outbox, jm_wake=self.jm_deliverer.wake,
         )
-        self.handler = RelayHandler(cfg, store, self.deliverer.wake, self.detector)
+        self.handler = RelayHandler(cfg, store, self.deliverer.wake, self.detector,
+                                    jm_outbox=self.jm_outbox, jm_wake=self.jm_deliverer.wake)
         self.auth = Authenticator(cfg["relay_user"], cfg["relay_password"], cfg["allowed_domains"])
         self.loop = None
         self._tasks = set()
@@ -1298,6 +1349,17 @@ class RelayServer:
             self.loop.add_signal_handler(sig, stop.set)
 
         self.deliverer.start()
+        jmc = self.jm_outbox.recover()
+        if self.cfg["jm_enabled"]:
+            log.info("Jagdmanager: Adressen @%s gehen als Original an %s:%s, Wiederholung bis %d Min "
+                     "(Warteschlange beim Start: %d wartend, %d gescheitert)",
+                     self.cfg["jm_domain"], self.cfg["jm_host"], self.cfg["jm_port"], self.cfg["jm_retry_minutes"],
+                     jmc["queued"], jmc["failed"])
+            self.jm_deliverer.start()
+            threading.Thread(target=jm.check_jm, args=(self.cfg,), name="jmtest", daemon=True).start()
+        else:
+            log.info("Jagdmanager: Weiterleitung ist aus - Adressen @%s werden angenommen und verworfen",
+                     self.cfg["jm_domain"])
         self.maintenance.start()
         if self.detector:
             self.detector.start()
@@ -1319,6 +1381,7 @@ class RelayServer:
             task.cancel()
         lsock.close()
         self.deliverer.stop()
+        self.jm_deliverer.stop()
         self.maintenance.stop()
         self.board.stop()
         await self.loop.run_in_executor(None, self.deliverer.join, 20)
